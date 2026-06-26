@@ -70,7 +70,7 @@
     <label class="toggle"><input type="checkbox" id="recToggle" checked> 검증용 영상 녹화 (게임 화면 저장)</label>
     <button class="big-btn" id="startBtn">시작하기</button>
     <p class="err" id="introErr"></p>
-    <p class="note">권장: 폰을 땅에 가로로 세우고, 캘리브레이션은 2m·5m에서, 게임은 카메라 정면 2m 위치에서 시작하세요. 외부 라이브러리(MediaPipe) 로딩에 인터넷이 필요합니다.</p>
+    <p class="note">권장: 폰을 땅에 가로로 세우고 전면(셀카) 카메라로 진행합니다. 캘리브레이션은 가까이·조금 멀리에서, 게임은 화면에 전신이 들어오는 위치에서 시작하세요. 외부 라이브러리(MediaPipe) 로딩에 인터넷이 필요합니다.</p>
   </div>
 
   <!-- 2. 캘리브레이션 -->
@@ -80,7 +80,7 @@
     <video id="previewVideo" playsinline muted></video>
     <div class="dots" id="calibDots"></div>
     <div class="level-wrap"><div class="level-bar" id="calibLevel"></div></div>
-    <p class="note" id="calibSub">발등으로 공을 차는 순간의 소리를 학습합니다.</p>
+    <p class="note" id="calibSub">실제로 공을 차는 동작이 있어야 인식됩니다(잡음 자동 제외).</p>
     <button class="ghost-btn" id="calibRetry" style="display:none">다시 측정</button>
   </div>
 
@@ -283,7 +283,7 @@ function calibFrame(now){
       // 다음: 가까이 4회
       phase='calClose'; calCaptures=[];
       $('calibTitle').textContent='캘리브레이션 ②';
-      $('calibMsg').textContent='가까이(약 2m)에서 리프팅 4번 차주세요.';
+      $('calibMsg').textContent='가까이(약 1.5m)에서 리프팅 4번 차주세요.';
       $('calibSub').textContent='떨어뜨려도 괜찮아요. 다시 차면 됩니다.';
       drawDots(0,8);
     }
@@ -291,14 +291,23 @@ function calibFrame(now){
   }
 
   if(phase==='calClose' || phase==='calFar'){
+    // 캘리브레이션에서도 포즈를 돌려 "차는 동작" 여부를 확인한다.
+    // (소리만으로 학습하면 바람/주변 소음을 타격으로 오학습하기 때문)
+    updateCalibMotion(now);
+
     // 비율 기반 온셋 감지(임계값 없이) - 캘리브레이션 전용
     rollingTotal.push(total); if(rollingTotal.length>10) rollingTotal.shift();
     const avgRoll = rollingTotal.reduce((a,b)=>a+b,0)/rollingTotal.length;
     const floor = learn.noiseTotal;
-    const isOnset = total > Math.max(floor*3, floor+250)
+    const soundOnset = total > Math.max(floor*3, floor+250)
                  && total > avgRoll*2.2
                  && (now-lastOnset)>220;
-    if(isOnset){
+
+    // 모션 게이트: 차는 동작이 함께 있어야 유효 타격으로 인정.
+    // 단, 포즈가 로딩 안 됐거나 사람이 안 잡히면(=확인 불가) 소리만으로 통과(폴백).
+    const motionOK = (!poseReady) || calLimbMoving || (now-calLastPoseTime>=600);
+
+    if(soundOnset && motionOK){
       lastOnset=now;
       calCaptures.push(Float32Array.from(freqData));
       const got = calCaptures.length;
@@ -306,11 +315,39 @@ function calibFrame(now){
       if(phase==='calClose' && got>=4){
         phase='calFar'; calCaptures2=calCaptures.slice(); calCaptures=[];
         $('calibTitle').textContent='캘리브레이션 ③';
-        $('calibMsg').textContent='조금 멀리(약 5m)에서 리프팅 4번 차주세요.';
+        $('calibMsg').textContent='조금 멀리(약 3m)에서 리프팅 4번 차주세요.';
       } else if(phase==='calFar' && got>=4){
         finishCalibration(calCaptures2.concat(calCaptures));
       }
+    } else if(soundOnset && !motionOK){
+      // 소리는 났지만 차는 동작이 없음 → 잡음으로 보고 무시(피드백만)
+      $('calibSub').textContent='소리는 감지됐지만 차는 동작이 없어요 (잡음으로 제외).';
     }
+  }
+}
+
+// 캘리브레이션용 포즈/모션 추적 ----------------------------------------
+let calLimbBuffer=[], calLimbMoving=false, calLastPoseTime=0, calPoseRunAt=0;
+function updateCalibMotion(now){
+  if(!poseReady || !poseLandmarker) return;
+  if(now-calPoseRunAt>POSE_INTERVAL_MS){
+    calPoseRunAt=now;
+    try{
+      const res=poseLandmarker.detectForVideo(video, now);
+      if(res && res.landmarks && res.landmarks.length){
+        const lm=res.landmarks[0]; calLastPoseTime=now;
+        const limbY=(lm[27].y+lm[28].y+lm[25].y+lm[26].y)/4; // 발/무릎 평균 높이
+        calLimbBuffer.push({t:now,y:limbY});
+        while(calLimbBuffer.length && now-calLimbBuffer[0].t>500) calLimbBuffer.shift();
+        if(calLimbBuffer.length>2){
+          let mn=9,mx=-9; for(const b of calLimbBuffer){ if(b.y<mn)mn=b.y; if(b.y>mx)mx=b.y; }
+          calLimbMoving = (mx-mn)>0.010;  // 전면 카메라 기준으로 다소 낮춘 임계값
+        }
+      }
+    }catch(_){}
+  } else {
+    // 추론 안 한 프레임에서도 최근 움직임 상태는 시간 경과로 자연 소멸
+    if(now-calLastPoseTime>600) calLimbMoving=false;
   }
 }
 let calCaptures2=[];
@@ -358,12 +395,16 @@ function finishCalibration(allCaptures){
 }
 $('calibRetry').addEventListener('click', beginCalibration);
 
-// ---------------------------------------------------------------- 정렬(후면 전환)
+// ---------------------------------------------------------------- 정렬(전면 유지)
 async function goToAlign(){
   show('game');
-  // 후면 카메라로 전환
-  $('alignMsg').textContent='후면 카메라로 전환 중...';
-  try{ await startCamera('environment'); }catch(_){ /* 폴백: 그대로 */ }
+  // 전면 카메라 그대로 사용(사용자가 자기 모습을 보며 안심하고 시작)
+  $('alignMsg').textContent='자세 잡는 중...';
+  // 카메라는 이미 전면('user')으로 켜져 있으므로 재요청하지 않는다.
+  // (혹시 스트림이 끊겼으면 복구)
+  if(!videoStream || !videoStream.active){
+    try{ await startCamera('user'); }catch(_){}
+  }
   resizeCanvas();
   phase='align'; alignGoodSince=0;
   $('gameUI').style.opacity='0.25';
@@ -376,7 +417,7 @@ function resizeCanvas(){
 function alignFrame(now){
   if(!video.videoWidth) return;
   if(canvas.width!==video.videoWidth) resizeCanvas();
-  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  drawMirrored();   // 전면 카메라: 거울처럼 좌우 반전해서 표시
 
   if(!poseReady || !poseLandmarker){
     // 포즈 없으면 정렬 검사 생략, 바로 카운트다운
@@ -407,8 +448,9 @@ function alignFrame(now){
     else if(!feetOK){ msg='발이 화면 밖이에요. 폰 각도를 아래로 내리거나 뒤로 가세요.'; }
     else if(size<0.4){ msg='너무 멀어요. 조금 앞으로 와주세요.'; }
     else if(size>0.97){ msg='너무 가까워요. 조금 뒤로 가주세요.'; }
-    else if(midHipX<0.3){ msg='화면 오른쪽으로 이동해 주세요.'; }
-    else if(midHipX>0.7){ msg='화면 왼쪽으로 이동해 주세요.'; }
+    // 화면이 거울이므로 사용자가 보는 방향에 맞춰 좌우 안내를 반전
+    else if(midHipX<0.3){ msg='화면 왼쪽으로 이동해 주세요.'; }
+    else if(midHipX>0.7){ msg='화면 오른쪽으로 이동해 주세요.'; }
     else { msg='좋아요! 그대로 유지하세요'; good=true; }
     drawPose(lm);
   }
@@ -417,11 +459,20 @@ function alignFrame(now){
   else alignGoodSince=0;
 }
 
+// 전면 카메라 영상을 거울(좌우 반전)로 캔버스에 그린다
+function drawMirrored(){
+  ctx.save();
+  ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  ctx.restore();
+}
+
 function drawPose(lm){
+  // 화면이 거울이므로 포즈 점도 x를 반전해서 영상과 맞춘다
   ctx.save();
   ctx.fillStyle='#3fb950';
   for(const p of lm){ if(p.visibility===undefined||p.visibility>0.4){
-    ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 5, 0, 7); ctx.fill(); } }
+    ctx.beginPath(); ctx.arc((1-p.x)*canvas.width, p.y*canvas.height, 5, 0, 7); ctx.fill(); } }
   ctx.restore();
 }
 
@@ -446,7 +497,7 @@ function startGame(){
 function gameFrame(now){
   if(!video.videoWidth) return;
   if(canvas.width!==video.videoWidth) resizeCanvas();
-  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+  drawMirrored();   // 전면 카메라: 거울 표시
 
   // ---- 소리: 밴드 에너지 임계값 교차(상승 에지) ----
   analyser.getByteFrequencyData(freqData);
