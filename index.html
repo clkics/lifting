@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>리프팅 카운터 (프로토타입)</title>
+<style>
+  :root{
+    --bg:#0d1117; --fg:#f0f6fc; --sub:#9da7b3;
+    --accent:#f5a623; --ok:#3fb950; --bad:#f85149; --panel:#161b22;
+    --line:#30363d;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif;}
+  #app{position:relative; width:100vw; height:100vh; overflow:hidden;}
+  .screen{position:absolute; inset:0; display:none; flex-direction:column;
+    align-items:center; justify-content:center; padding:24px; text-align:center;}
+  .screen.active{display:flex;}
+  h1{font-size:24px; margin:0 0 8px;}
+  p{font-size:15px; color:var(--sub); line-height:1.6; margin:6px 0; max-width:520px;}
+  .big-btn{margin-top:20px; padding:16px 28px; font-size:18px; font-weight:700;
+    background:var(--accent); color:#1a1300; border:none; border-radius:14px;}
+  .ghost-btn{margin-top:12px; padding:10px 18px; font-size:14px; background:transparent;
+    color:var(--sub); border:1px solid var(--line); border-radius:10px;}
+  .row{display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap;}
+  .dots{display:flex; gap:10px; margin:16px 0;}
+  .dot{width:22px; height:22px; border-radius:50%; background:#222; border:2px solid var(--line);}
+  .dot.on{background:var(--ok); border-color:var(--ok);}
+  .level-wrap{width:80%; max-width:420px; height:14px; background:#222; border-radius:8px; overflow:hidden; margin-top:10px;}
+  .level-bar{height:100%; width:0%; background:var(--accent); transition:width .05s;}
+  /* media */
+  #video{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none;}
+  #previewVideo{width:80%; max-width:360px; border-radius:14px; background:#000; margin-top:8px; transform:scaleX(-1);}
+  #gameCanvas{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000;}
+  /* game overlay */
+  #gameUI{position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:18px; pointer-events:none;}
+  #countBox{align-self:center; margin-top:6px; background:rgba(0,0,0,.45); padding:6px 22px; border-radius:18px;}
+  #count{font-size:84px; font-weight:800; line-height:1; text-shadow:0 2px 12px #000;}
+  #countLabel{font-size:13px; color:#ddd; letter-spacing:2px;}
+  #signals{align-self:center; display:flex; gap:18px; background:rgba(0,0,0,.45); padding:8px 16px; border-radius:14px; pointer-events:none;}
+  .sig{display:flex; align-items:center; gap:6px; font-size:13px; color:#ddd;}
+  .sig .led{width:13px; height:13px; border-radius:50%; background:#555;}
+  .sig.on .led{background:var(--ok); box-shadow:0 0 8px var(--ok);}
+  #manual{align-self:center; display:flex; gap:14px; pointer-events:auto;}
+  .mbtn{width:60px; height:60px; border-radius:50%; font-size:26px; font-weight:800;
+    background:rgba(0,0,0,.5); color:#fff; border:2px solid #fff5;}
+  #endBtn{pointer-events:auto; padding:10px 18px; background:rgba(0,0,0,.5); color:#fff; border:1px solid #fff5; border-radius:10px; font-size:14px;}
+  /* align guidance */
+  #alignMsg{position:absolute; top:18px; left:0; right:0; text-align:center;
+    font-size:20px; font-weight:700; color:#fff; text-shadow:0 2px 10px #000; padding:0 20px; pointer-events:none;}
+  #countdown{position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    font-size:140px; font-weight:900; color:#fff; text-shadow:0 4px 24px #000; background:rgba(0,0,0,.25);}
+  .toggle{display:inline-flex; align-items:center; gap:8px; margin-top:14px; font-size:14px; color:var(--sub);}
+  .toggle input{width:20px; height:20px;}
+  .note{font-size:12px; color:#6e7681; margin-top:18px; max-width:480px;}
+  #resultGrade{font-size:22px; color:var(--accent); font-weight:800; margin-top:4px;}
+  #resultCount{font-size:72px; font-weight:800; margin:4px 0;}
+  #saveArea video{width:80%; max-width:340px; border-radius:12px; margin-top:10px; background:#000;}
+  .err{color:var(--bad); font-size:13px;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- 1. 인트로 -->
+  <div id="screen-intro" class="screen active">
+    <h1>리프팅 카운터</h1>
+    <p>소리 + 자세로 리프팅 횟수를 자동으로 셉니다.<br>먼저 캘리브레이션(전면 카메라)을 하고, 게임은 후면 카메라로 진행합니다.</p>
+    <label class="toggle"><input type="checkbox" id="recToggle" checked> 검증용 영상 녹화 (게임 화면 저장)</label>
+    <button class="big-btn" id="startBtn">시작하기</button>
+    <p class="err" id="introErr"></p>
+    <p class="note">권장: 폰을 땅에 가로로 세우고, 캘리브레이션은 2m·5m에서, 게임은 카메라 정면 2m 위치에서 시작하세요. 외부 라이브러리(MediaPipe) 로딩에 인터넷이 필요합니다.</p>
+  </div>
+
+  <!-- 2. 캘리브레이션 -->
+  <div id="screen-calib" class="screen">
+    <h1 id="calibTitle">캘리브레이션</h1>
+    <p id="calibMsg">소음 측정 중... 잠시 조용히 기다려주세요.</p>
+    <video id="previewVideo" playsinline muted></video>
+    <div class="dots" id="calibDots"></div>
+    <div class="level-wrap"><div class="level-bar" id="calibLevel"></div></div>
+    <p class="note" id="calibSub">발등으로 공을 차는 순간의 소리를 학습합니다.</p>
+    <button class="ghost-btn" id="calibRetry" style="display:none">다시 측정</button>
+  </div>
+
+  <!-- 3. 정렬 + 4. 게임 (같은 카메라 화면 공유) -->
+  <div id="screen-game" class="screen" style="padding:0;">
+    <canvas id="gameCanvas"></canvas>
+    <div id="alignMsg">자세 잡는 중...</div>
+    <div id="countdown"></div>
+    <div id="gameUI">
+      <div id="countBox">
+        <div id="count">0</div>
+        <div id="countLabel">COUNT</div>
+      </div>
+      <div id="signals">
+        <div class="sig" id="sigSound"><span class="led"></span>소리</div>
+        <div class="sig" id="sigPose"><span class="led"></span>자세</div>
+      </div>
+      <div class="row" style="flex-direction:column; gap:12px;">
+        <div id="manual">
+          <button class="mbtn" id="minusBtn">−</button>
+          <button class="mbtn" id="plusBtn">＋</button>
+        </div>
+        <button id="endBtn">게임 종료</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. 결과 -->
+  <div id="screen-result" class="screen">
+    <h1>결과</h1>
+    <div id="resultCount">0</div>
+    <div id="resultGrade"></div>
+    <div id="saveArea"></div>
+    <button class="big-btn" id="againBtn">다시 도전</button>
+    <p class="note">※ 실제 앱에서는 1일 1회 제한이 들어가지만, 검증용 프로토타입이라 제한 없이 반복할 수 있습니다.</p>
+  </div>
+
+  <video id="video" playsinline muted></video>
+</div>
+
+<script type="module">
+/* =========================================================================
+   리프팅 카운터 프로토타입
+   - 소리(주 카운터) + 자세(필터)의 멀티모달 카운팅
+   - 캘리브레이션으로 타격음 주파수 대역 + 임계값을 자동 산출
+   - 공 추적은 사용하지 않음(흰공+잔디 인식이 불안정). 공 떨어짐은
+     "일정 시간 타격 없음"으로 판정한다.
+   ========================================================================= */
+
+import { PoseLandmarker, FilesetResolver }
+  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12";
+
+// ---- DOM ----
+const $ = id => document.getElementById(id);
+const screens = { intro:$('screen-intro'), calib:$('screen-calib'), game:$('screen-game'), result:$('screen-result') };
+function show(name){ for(const k in screens) screens[k].classList.toggle('active', k===name); }
+
+const video = $('video');                 // 분석 소스 (숨김)
+const preview = $('previewVideo');         // 캘리브레이션 미리보기
+const canvas = $('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// ---- 상태 ----
+let audioStream=null, videoStream=null, audioCtx=null, analyser=null, freqData=null;
+let poseLandmarker=null, poseReady=false;
+let phase='idle';        // idle, calNoise, calClose, calFar, align, countdown, game, end
+let recordingEnabled=true;
+
+// 캘리브레이션 학습 결과
+const learn = { noiseSpectrum:null, noiseTotal:0, bandStart:0, bandEnd:0, threshold:0, noiseBand:0 };
+
+// 캘리브레이션 수집
+let calCaptures=[], calNeeded=4, calNoiseFrames=[], calNoiseCount=0;
+let rollingTotal=[], lastOnset=0;
+
+// 게임 상태
+let count=0, lastHitTime=0, gameStartTime=0, prevAboveThresh=false;
+const DROP_TIMEOUT_MS = 2500;   // 이 시간 동안 타격 없으면 공 떨어진 것으로 보고 종료
+const HIT_DEBOUNCE_MS = 180;
+let lastCountTime=0;
+
+// 자세(포즈) 상태
+let lastPose=null, lastPoseTime=0, poseRunAt=0;
+const POSE_INTERVAL_MS = 70;    // 포즈 추론 주기(성능 보호용)
+let limbBuffer=[];              // {t, y} 발/무릎 평균 높이 이력
+
+// 정렬 안정화
+let alignGoodSince=0;
+
+// 녹화
+let recorder=null, recChunks=[], recMime='';
+
+// FFT 파라미터
+const FFT=2048;
+
+// ---------------------------------------------------------------- 시작
+$('startBtn').addEventListener('click', async ()=>{
+  $('introErr').textContent='';
+  recordingEnabled = $('recToggle').checked;
+  try{
+    // 오디오: 가공 없이 원음을 받아야 타격 트랜지언트가 살아있음
+    audioStream = await navigator.mediaDevices.getUserMedia({
+      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+    });
+    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') await audioCtx.resume();
+    const src = audioCtx.createMediaStreamSource(audioStream);
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = FFT;
+    analyser.smoothingTimeConstant = 0;
+    src.connect(analyser);
+    freqData = new Uint8Array(analyser.frequencyBinCount);
+
+    // 포즈 모델 로딩(실패해도 소리 단독으로 진행)
+    loadPose();  // 비동기, 기다리지 않음
+
+    // 전면 카메라로 캘리브레이션
+    await startCamera('user');
+    preview.srcObject = videoStream;
+    await preview.play().catch(()=>{});
+
+    beginCalibration();
+    show('calib');
+    requestAnimationFrame(loop);
+  }catch(e){
+    $('introErr').textContent = '카메라/마이크 권한이 필요합니다. ('+(e.name||e.message)+')';
+  }
+});
+
+async function loadPose(){
+  try{
+    const vision = await FilesetResolver.forVisionTasks(
+      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm");
+    const opts = {
+      baseOptions:{ modelAssetPath:
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+        delegate:"GPU" },
+      runningMode:"VIDEO", numPoses:1
+    };
+    try{ poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts); }
+    catch(_){ opts.baseOptions.delegate="CPU"; poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts); }
+    poseReady=true;
+  }catch(e){
+    poseReady=false; poseLandmarker=null;
+    console.warn('Pose 로딩 실패 - 소리 단독 모드', e);
+  }
+}
+
+// ---------------------------------------------------------------- 카메라
+async function startCamera(facing){
+  if(videoStream) videoStream.getTracks().forEach(t=>t.stop());
+  videoStream = await navigator.mediaDevices.getUserMedia({
+    video:{ facingMode: facing, width:{ideal:1280}, height:{ideal:720} }
+  });
+  video.srcObject = videoStream;
+  await video.play().catch(()=>{});
+  // 초광각(0.5배) 시도 - iOS Safari는 보통 미지원이라 안되면 그냥 일반 후면
+  const track = videoStream.getVideoTracks()[0];
+  try{
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if(caps.zoom && typeof caps.zoom.min==='number'){
+      await track.applyConstraints({ advanced:[{ zoom: caps.zoom.min }] });
+    }
+  }catch(_){}
+}
+
+// ---------------------------------------------------------------- 캘리브레이션
+function beginCalibration(){
+  phase='calNoise';
+  calCaptures=[]; calNoiseFrames=[]; calNoiseCount=0; rollingTotal=[]; lastOnset=0;
+  $('calibTitle').textContent='캘리브레이션 ①';
+  $('calibMsg').textContent='소음 측정 중... 1~2초간 조용히 기다려주세요.';
+  $('calibSub').textContent='주변 소음 기준선을 잡습니다.';
+  $('calibRetry').style.display='none';
+  drawDots(0,8);
+}
+function drawDots(on,total){
+  const wrap=$('calibDots'); wrap.innerHTML='';
+  for(let i=0;i<total;i++){ const d=document.createElement('div'); d.className='dot'+(i<on?' on':''); wrap.appendChild(d); }
+}
+
+function calibFrame(now){
+  analyser.getByteFrequencyData(freqData);
+  const n = freqData.length;
+  let total=0; for(let i=0;i<n;i++) total+=freqData[i];
+
+  // 레벨바
+  $('calibLevel').style.width = Math.min(100, total/(n*0.6))+'%';
+
+  if(phase==='calNoise'){
+    calNoiseFrames.push(Float32Array.from(freqData));
+    calNoiseCount++;
+    if(calNoiseCount>=45){ // ~1.5초
+      // 노이즈 스펙트럼 평균
+      const avg=new Float32Array(n);
+      for(const f of calNoiseFrames) for(let i=0;i<n;i++) avg[i]+=f[i];
+      for(let i=0;i<n;i++) avg[i]/=calNoiseFrames.length;
+      learn.noiseSpectrum=avg;
+      learn.noiseTotal=avg.reduce((a,b)=>a+b,0);
+      // 다음: 가까이 4회
+      phase='calClose'; calCaptures=[];
+      $('calibTitle').textContent='캘리브레이션 ②';
+      $('calibMsg').textContent='가까이(약 2m)에서 리프팅 4번 차주세요.';
+      $('calibSub').textContent='떨어뜨려도 괜찮아요. 다시 차면 됩니다.';
+      drawDots(0,8);
+    }
+    return;
+  }
+
+  if(phase==='calClose' || phase==='calFar'){
+    // 비율 기반 온셋 감지(임계값 없이) - 캘리브레이션 전용
+    rollingTotal.push(total); if(rollingTotal.length>10) rollingTotal.shift();
+    const avgRoll = rollingTotal.reduce((a,b)=>a+b,0)/rollingTotal.length;
+    const floor = learn.noiseTotal;
+    const isOnset = total > Math.max(floor*3, floor+250)
+                 && total > avgRoll*2.2
+                 && (now-lastOnset)>220;
+    if(isOnset){
+      lastOnset=now;
+      calCaptures.push(Float32Array.from(freqData));
+      const got = calCaptures.length;
+      drawDots(phase==='calClose'? got : 4+got, 8);
+      if(phase==='calClose' && got>=4){
+        phase='calFar'; calCaptures2=calCaptures.slice(); calCaptures=[];
+        $('calibTitle').textContent='캘리브레이션 ③';
+        $('calibMsg').textContent='조금 멀리(약 5m)에서 리프팅 4번 차주세요.';
+      } else if(phase==='calFar' && got>=4){
+        finishCalibration(calCaptures2.concat(calCaptures));
+      }
+    }
+  }
+}
+let calCaptures2=[];
+
+function finishCalibration(allCaptures){
+  const n = freqData.length;
+  // 8회 평균 스펙트럼 - 노이즈 차감
+  const avg=new Float32Array(n);
+  for(const c of allCaptures) for(let i=0;i<n;i++) avg[i]+=c[i];
+  for(let i=0;i<n;i++) avg[i]/=allCaptures.length;
+  const diff=new Float32Array(n);
+  let peak=0;
+  for(let i=0;i<n;i++){ diff[i]=Math.max(0, avg[i]-(learn.noiseSpectrum?learn.noiseSpectrum[i]:0)); if(diff[i]>peak)peak=diff[i]; }
+
+  // 탐색 범위: 약 80Hz~3000Hz
+  const sr = audioCtx.sampleRate;
+  const hzToBin = hz => Math.round(hz*FFT/sr);
+  const lo = Math.max(1, hzToBin(80)), hi = Math.min(n-1, hzToBin(3000));
+  const cut = peak*0.4;
+  let bStart=-1,bEnd=-1;
+  for(let i=lo;i<=hi;i++){ if(diff[i]>=cut){ if(bStart<0)bStart=i; bEnd=i; } }
+  if(bStart<0){ bStart=lo; bEnd=hi; } // 안전장치
+  learn.bandStart=bStart; learn.bandEnd=bEnd;
+
+  // 밴드 에너지 기준
+  const bandEnergy = arr => { let s=0; for(let i=bStart;i<=bEnd;i++) s+=arr[i]; return s; };
+  const energies = allCaptures.map(bandEnergy).sort((a,b)=>a-b);
+  learn.noiseBand = learn.noiseSpectrum? bandEnergy(learn.noiseSpectrum):0;
+  // 가장 약한 타격(보통 먼 거리)도 잡도록 최솟값의 55%, 단 노이즈보다 충분히 위
+  learn.threshold = Math.max(energies[0]*0.55, learn.noiseBand*1.8 + 30);
+
+  // 검증: 8회 모두 임계값 이상인가
+  const passed = energies.filter(e=>e>=learn.threshold).length;
+  $('calibTitle').textContent='캘리브레이션 완료';
+  if(passed>=7){
+    $('calibMsg').textContent=`감지 ${passed}/8 ✓ — 잘 학습됐어요. 게임으로 넘어갑니다.`;
+    $('calibSub').textContent='';
+    drawDots(8,8);
+    setTimeout(goToAlign, 1200);
+  }else{
+    $('calibMsg').textContent=`감지 ${passed}/8 — 신호가 약해요. 다시 측정할게요.`;
+    $('calibRetry').style.display='inline-block';
+    phase='idle';
+  }
+}
+$('calibRetry').addEventListener('click', beginCalibration);
+
+// ---------------------------------------------------------------- 정렬(후면 전환)
+async function goToAlign(){
+  show('game');
+  // 후면 카메라로 전환
+  $('alignMsg').textContent='후면 카메라로 전환 중...';
+  try{ await startCamera('environment'); }catch(_){ /* 폴백: 그대로 */ }
+  resizeCanvas();
+  phase='align'; alignGoodSince=0;
+  $('gameUI').style.opacity='0.25';
+}
+function resizeCanvas(){
+  canvas.width = video.videoWidth || 1280;
+  canvas.height = video.videoHeight || 720;
+}
+
+function alignFrame(now){
+  if(!video.videoWidth) return;
+  if(canvas.width!==video.videoWidth) resizeCanvas();
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
+  if(!poseReady || !poseLandmarker){
+    // 포즈 없으면 정렬 검사 생략, 바로 카운트다운
+    $('alignMsg').textContent='준비되면 시작합니다 (자세 인식 없이 소리로만 셉니다)';
+    if(!alignGoodSince) alignGoodSince=now;
+    if(now-alignGoodSince>1500){ startCountdown(); }
+    return;
+  }
+
+  let res=null;
+  if(now-poseRunAt>POSE_INTERVAL_MS){ poseRunAt=now;
+    try{ res=poseLandmarker.detectForVideo(video, now); }catch(_){}
+  }
+  if(res && res.landmarks && res.landmarks.length){
+    lastPose=res.landmarks[0]; lastPoseTime=now;
+  }
+  const lm = (now-lastPoseTime<500)? lastPose : null;
+
+  let msg='', good=false;
+  if(!lm){ msg='사람이 안 보여요. 카메라 앞으로 와주세요.'; }
+  else{
+    const nose=lm[0], la=lm[27], ra=lm[28], lh=lm[23], rh=lm[24];
+    const ankleY=Math.max(la.y,ra.y), midHipX=(lh.x+rh.x)/2;
+    const headOK = nose.y>0.02 && (nose.visibility===undefined||nose.visibility>0.4);
+    const feetOK = ankleY<0.98 && (la.visibility===undefined||la.visibility>0.3||ra.visibility>0.3);
+    const size = ankleY-nose.y;
+    if(!headOK){ msg='머리가 화면 밖이에요. 폰 각도를 위로 올리거나 뒤로 가세요.'; }
+    else if(!feetOK){ msg='발이 화면 밖이에요. 폰 각도를 아래로 내리거나 뒤로 가세요.'; }
+    else if(size<0.4){ msg='너무 멀어요. 조금 앞으로 와주세요.'; }
+    else if(size>0.97){ msg='너무 가까워요. 조금 뒤로 가주세요.'; }
+    else if(midHipX<0.3){ msg='화면 오른쪽으로 이동해 주세요.'; }
+    else if(midHipX>0.7){ msg='화면 왼쪽으로 이동해 주세요.'; }
+    else { msg='좋아요! 그대로 유지하세요'; good=true; }
+    drawPose(lm);
+  }
+  $('alignMsg').textContent=msg;
+  if(good){ if(!alignGoodSince) alignGoodSince=now; if(now-alignGoodSince>1200) startCountdown(); }
+  else alignGoodSince=0;
+}
+
+function drawPose(lm){
+  ctx.save();
+  ctx.fillStyle='#3fb950';
+  for(const p of lm){ if(p.visibility===undefined||p.visibility>0.4){
+    ctx.beginPath(); ctx.arc(p.x*canvas.width, p.y*canvas.height, 5, 0, 7); ctx.fill(); } }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 카운트다운 → 게임
+function startCountdown(){
+  phase='countdown';
+  $('alignMsg').textContent='';
+  const cd=$('countdown'); cd.style.display='flex';
+  let n=3; cd.textContent=n;
+  const iv=setInterval(()=>{ n--; if(n<=0){ clearInterval(iv); cd.style.display='none'; startGame(); } else cd.textContent=n; },800);
+}
+
+function startGame(){
+  phase='game';
+  count=0; updateCount();
+  const t=performance.now(); gameStartTime=t; lastHitTime=t; lastCountTime=0;
+  prevAboveThresh=false; limbBuffer=[];
+  $('gameUI').style.opacity='1';
+  if(recordingEnabled) startRecording();
+}
+
+function gameFrame(now){
+  if(!video.videoWidth) return;
+  if(canvas.width!==video.videoWidth) resizeCanvas();
+  ctx.drawImage(video,0,0,canvas.width,canvas.height);
+
+  // ---- 소리: 밴드 에너지 임계값 교차(상승 에지) ----
+  analyser.getByteFrequencyData(freqData);
+  let band=0; for(let i=learn.bandStart;i<=learn.bandEnd;i++) band+=freqData[i];
+  const above = band>=learn.threshold;
+  setSig('sigSound', above);
+  let soundHit=false;
+  if(above && !prevAboveThresh && (now-lastCountTime)>HIT_DEBOUNCE_MS){ soundHit=true; }
+  prevAboveThresh=above;
+
+  // ---- 자세: 필터용(있으면 추론, 없으면 통과) ----
+  let res=null;
+  if(poseReady && poseLandmarker && now-poseRunAt>POSE_INTERVAL_MS){ poseRunAt=now;
+    try{ res=poseLandmarker.detectForVideo(video, now); }catch(_){}
+  }
+  if(res && res.landmarks && res.landmarks.length){ lastPose=res.landmarks[0]; lastPoseTime=now;
+    const lm=lastPose;
+    const limbY=(lm[27].y+lm[28].y+lm[25].y+lm[26].y)/4; // 발/무릎 평균 높이
+    limbBuffer.push({t:now,y:limbY}); while(limbBuffer.length && now-limbBuffer[0].t>500) limbBuffer.shift();
+    drawPose(lm);
+  }
+  const poseFresh = (now-lastPoseTime)<500;
+  let limbMoving=true;
+  if(poseFresh && limbBuffer.length>2){
+    let mn=9,mx=-9; for(const b of limbBuffer){ if(b.y<mn)mn=b.y; if(b.y>mx)mx=b.y; }
+    limbMoving = (mx-mn)>0.012;   // 다리 위아래 움직임 감지
+  }
+  setSig('sigPose', poseFresh && limbMoving);
+
+  // ---- 카운트 판정 ----
+  if(soundHit){
+    // 자세가 또렷하게 "완전 정지"일 때만 제외(바람/제자리 잡음 걸러냄).
+    // 포즈가 느리거나 없으면 실제 타격을 놓치지 않도록 그냥 카운트.
+    const reject = poseFresh && !limbMoving;
+    if(!reject){ count++; updateCount(); lastCountTime=now; lastHitTime=now; flash(); }
+  }
+
+  // ---- 공 떨어짐 = 일정 시간 무타격 → 종료 ----
+  if(count>0 && (now-lastHitTime)>DROP_TIMEOUT_MS){ endGame(); }
+}
+
+let flashUntil=0;
+function flash(){ flashUntil=performance.now()+120; }
+function updateCount(){ $('count').textContent=count; }
+function setSig(id,on){ $(id).classList.toggle('on', !!on); }
+
+$('plusBtn').addEventListener('click', ()=>{ if(phase==='game'){ count++; updateCount(); lastHitTime=performance.now(); } });
+$('minusBtn').addEventListener('click', ()=>{ if(phase==='game' && count>0){ count--; updateCount(); } });
+$('endBtn').addEventListener('click', ()=>{ if(phase==='game') endGame(); });
+
+// ---------------------------------------------------------------- 녹화
+function pickMime(){
+  const cands=['video/mp4;codecs=h264','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  for(const m of cands){ try{ if(MediaRecorder.isTypeSupported(m)) return m; }catch(_){} }
+  return '';
+}
+function startRecording(){
+  try{
+    const cstream = canvas.captureStream(30);
+    const at = audioStream.getAudioTracks()[0];
+    if(at) cstream.addTrack(at);
+    recMime=pickMime(); recChunks=[];
+    recorder = recMime? new MediaRecorder(cstream,{mimeType:recMime}) : new MediaRecorder(cstream);
+    recorder.ondataavailable=e=>{ if(e.data&&e.data.size) recChunks.push(e.data); };
+    recorder.start(250);
+  }catch(e){ console.warn('녹화 시작 실패', e); recorder=null; }
+}
+function stopRecordingAndShow(){
+  return new Promise(resolve=>{
+    if(!recorder || recorder.state==='inactive'){ resolve(null); return; }
+    recorder.onstop=()=>{
+      const type = recorder.mimeType || recMime || 'video/mp4';
+      const blob = new Blob(recChunks,{type});
+      resolve(blob);
+    };
+    try{ recorder.stop(); }catch(_){ resolve(null); }
+  });
+}
+
+// ---------------------------------------------------------------- 종료/결과
+async function endGame(){
+  if(phase!=='game') return;
+  phase='end';
+  const blob = recordingEnabled? await stopRecordingAndShow() : null;
+  show('result');
+  $('resultCount').textContent=count;
+  $('resultGrade').textContent=grade(count);
+  const area=$('saveArea'); area.innerHTML='';
+  if(blob){
+    const url=URL.createObjectURL(blob);
+    const ext = (blob.type.indexOf('mp4')>=0)?'mp4':'webm';
+    const fn = 'lifting_'+stamp()+'.'+ext;
+    const v=document.createElement('video'); v.src=url; v.controls=true; v.playsInline=true; area.appendChild(v);
+    const dl=document.createElement('a'); dl.href=url; dl.download=fn; dl.textContent='⬇ 영상 다운로드';
+    dl.className='ghost-btn'; dl.style.display='inline-block'; area.appendChild(dl);
+    // 공유(아이폰: 사진앱 저장 경로) - 지원 시
+    try{
+      const file=new File([blob],fn,{type:blob.type});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        const sb=document.createElement('button'); sb.className='ghost-btn'; sb.textContent='📤 공유 / 사진에 저장';
+        sb.onclick=()=>navigator.share({files:[file],title:'리프팅 영상'}).catch(()=>{});
+        area.appendChild(sb);
+      }
+    }catch(_){}
+    const tip=document.createElement('p'); tip.className='note';
+    tip.textContent='아이폰: 영상을 길게 눌러 "비디오 저장" 하거나 공유 버튼으로 사진앱에 저장하세요. 포맷이 mp4가 아니면 사진앱 저장이 안 될 수 있어요(확인 필요).';
+    area.appendChild(tip);
+  }
+}
+function grade(c){
+  if(c>=100) return '🏆 마스터';
+  if(c>=60)  return '🔥 고급';
+  if(c>=30)  return '💪 중급';
+  if(c>=10)  return '⚽ 초급';
+  return '🌱 입문';
+}
+function stamp(){ const d=new Date(),p=x=>String(x).padStart(2,'0');
+  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+
+$('againBtn').addEventListener('click', async ()=>{
+  // 다시: 캘리브레이션은 유지하고 정렬부터
+  show('game'); $('gameUI').style.opacity='0.25';
+  await goToAlign();
+});
+
+// ---------------------------------------------------------------- 메인 루프
+function loop(now){
+  requestAnimationFrame(loop);
+  if(!now) now=performance.now();
+  try{
+    if(phase==='calNoise'||phase==='calClose'||phase==='calFar') calibFrame(now);
+    else if(phase==='align') alignFrame(now);
+    else if(phase==='game') gameFrame(now);
+  }catch(e){ /* 프레임 단위 오류는 무시하고 계속 */ }
+
+  // 카운트 플래시 효과
+  if(phase==='game' && now<flashUntil){
+    ctx.save(); ctx.fillStyle='rgba(245,166,35,0.25)'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.restore();
+  }
+}
+</script>
+</body>
+</html>
