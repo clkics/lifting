@@ -3,641 +3,856 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-<title>리프팅 카운터 (프로토타입)</title>
+<title>발끝 성장일지 — 오늘의 도전</title>
 <style>
   :root{
-    --bg:#0d1117; --fg:#f0f6fc; --sub:#9da7b3;
-    --accent:#f5a623; --ok:#3fb950; --bad:#f85149; --panel:#161b22;
-    --line:#30363d;
+    /* 축구공 가죽 · 저녁 풋살장 조명 팔레트 */
+    --ink:#12233b;        /* 남색 잉크 */
+    --ink-soft:#3a4d66;
+    --cream:#f6f1e7;      /* 크림 */
+    --paper:#fffdf8;
+    --line:#dcd3c0;
+    --clay:#e0662a;       /* 축구공 주황 */
+    --clay-deep:#c14e18;
+    --grass:#2f8f5b;      /* 잔디 그린 */
+    --gold:#e0a52a;
+    --shadow:0 8px 30px rgba(18,35,59,.12);
+    --radius:20px;
   }
-  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
-  html,body{margin:0; height:100%; background:var(--bg); color:var(--fg);
-    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif;}
-  #app{position:relative; width:100vw; height:100vh; overflow:hidden;}
-  .screen{position:absolute; inset:0; display:none; flex-direction:column;
-    align-items:center; justify-content:center; padding:24px; text-align:center;}
-  .screen.active{display:flex;}
-  h1{font-size:24px; margin:0 0 8px;}
-  p{font-size:15px; color:var(--sub); line-height:1.6; margin:6px 0; max-width:520px;}
-  .big-btn{margin-top:20px; padding:16px 28px; font-size:18px; font-weight:700;
-    background:var(--accent); color:#1a1300; border:none; border-radius:14px;}
-  .ghost-btn{margin-top:12px; padding:10px 18px; font-size:14px; background:transparent;
-    color:var(--sub); border:1px solid var(--line); border-radius:10px;}
-  .row{display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap;}
-  .dots{display:flex; gap:10px; margin:16px 0;}
-  .dot{width:22px; height:22px; border-radius:50%; background:#222; border:2px solid var(--line);}
-  .dot.on{background:var(--ok); border-color:var(--ok);}
-  .level-wrap{width:80%; max-width:420px; height:14px; background:#222; border-radius:8px; overflow:hidden; margin-top:10px;}
-  .level-bar{height:100%; width:0%; background:var(--accent); transition:width .05s;}
-  /* media */
-  #video{position:absolute; width:1px; height:1px; opacity:0; pointer-events:none;}
-  #previewVideo{width:80%; max-width:360px; border-radius:14px; background:#000; margin-top:8px; transform:scaleX(-1);}
-  #gameCanvas{position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000;}
-  /* game overlay */
-  #gameUI{position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; padding:18px; pointer-events:none;}
-  #countBox{align-self:center; margin-top:6px; background:rgba(0,0,0,.45); padding:6px 22px; border-radius:18px;}
-  #count{font-size:84px; font-weight:800; line-height:1; text-shadow:0 2px 12px #000;}
-  #countLabel{font-size:13px; color:#ddd; letter-spacing:2px;}
-  #signals{align-self:center; display:flex; gap:18px; background:rgba(0,0,0,.45); padding:8px 16px; border-radius:14px; pointer-events:none;}
-  .sig{display:flex; align-items:center; gap:6px; font-size:13px; color:#ddd;}
-  .sig .led{width:13px; height:13px; border-radius:50%; background:#555;}
-  .sig.on .led{background:var(--ok); box-shadow:0 0 8px var(--ok);}
-  #manual{align-self:center; display:flex; gap:14px; pointer-events:auto;}
-  .mbtn{width:60px; height:60px; border-radius:50%; font-size:26px; font-weight:800;
-    background:rgba(0,0,0,.5); color:#fff; border:2px solid #fff5;}
-  #endBtn{pointer-events:auto; padding:10px 18px; background:rgba(0,0,0,.5); color:#fff; border:1px solid #fff5; border-radius:10px; font-size:14px;}
-  /* align guidance */
-  #alignMsg{position:absolute; top:18px; left:0; right:0; text-align:center;
-    font-size:20px; font-weight:700; color:#fff; text-shadow:0 2px 10px #000; padding:0 20px; pointer-events:none;}
-  #countdown{position:absolute; inset:0; display:none; align-items:center; justify-content:center;
-    font-size:140px; font-weight:900; color:#fff; text-shadow:0 4px 24px #000; background:rgba(0,0,0,.25);}
-  .toggle{display:inline-flex; align-items:center; gap:8px; margin-top:14px; font-size:14px; color:var(--sub);}
-  .toggle input{width:20px; height:20px;}
-  .note{font-size:12px; color:#6e7681; margin-top:18px; max-width:480px;}
-  #resultGrade{font-size:22px; color:var(--accent); font-weight:800; margin-top:4px;}
-  #resultCount{font-size:72px; font-weight:800; margin:4px 0;}
-  #saveArea video{width:80%; max-width:340px; border-radius:12px; margin-top:10px; background:#000;}
-  .err{color:var(--bad); font-size:13px;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;min-height:100%;background:var(--cream);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  body{max-width:520px;margin:0 auto;position:relative;}
+  .screen{display:none;padding:22px 20px 40px;min-height:100vh;}
+  .screen.active{display:block;}
+  h1,h2,h3{margin:0;letter-spacing:-.02em;}
+  .eyebrow{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--clay);}
+  .muted{color:var(--ink-soft);}
+  button{font-family:inherit;cursor:pointer;border:none;}
+
+  /* ---- 홈: 히어로 레벨 뱃지 ---- */
+  .hero{background:var(--ink);color:var(--paper);border-radius:var(--radius);
+    padding:26px 22px;box-shadow:var(--shadow);position:relative;overflow:hidden;}
+  .hero::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;
+    background:radial-gradient(circle,rgba(224,102,42,.35),transparent 70%);}
+  .hero .eyebrow{color:var(--gold);}
+  .levelnum{font-size:76px;font-weight:800;line-height:.9;margin:6px 0 2px;
+    font-variant-numeric:tabular-nums;}
+  .rank{font-size:19px;font-weight:700;color:var(--gold);}
+  .xpbar{height:10px;background:rgba(255,255,255,.15);border-radius:6px;margin-top:16px;overflow:hidden;}
+  .xpfill{height:100%;width:0;background:linear-gradient(90deg,var(--clay),var(--gold));transition:width .6s cubic-bezier(.2,.8,.2,1);}
+  .xptext{font-size:12px;margin-top:7px;opacity:.8;}
+  .streak{position:absolute;top:22px;right:22px;font-size:13px;font-weight:700;
+    background:rgba(255,255,255,.12);padding:6px 11px;border-radius:20px;}
+
+  /* ---- 종목 카드 ---- */
+  .section-title{display:flex;align-items:baseline;justify-content:space-between;margin:28px 4px 12px;}
+  .skills{display:grid;gap:12px;}
+  .skill{background:var(--paper);border:1px solid var(--line);border-radius:16px;
+    padding:16px 18px;display:flex;align-items:center;gap:16px;box-shadow:var(--shadow);}
+  .skill .ic{width:46px;height:46px;flex:none;border-radius:13px;display:grid;place-items:center;
+    font-size:24px;background:var(--cream);}
+  .skill .body{flex:1;min-width:0;}
+  .skill .name{font-size:16px;font-weight:700;}
+  .skill .sub{font-size:12.5px;color:var(--ink-soft);margin-top:2px;}
+  .skill .lv{font-size:13px;font-weight:800;color:var(--clay);white-space:nowrap;}
+  .minibar{height:6px;background:var(--cream);border-radius:4px;margin-top:8px;overflow:hidden;}
+  .minifill{height:100%;background:var(--grass);width:0;transition:width .5s;}
+
+  /* ---- 오늘의 미션 카드 ---- */
+  .mission{margin-top:24px;background:linear-gradient(135deg,#fff,#f2ede1);
+    border:1.5px dashed var(--clay);border-radius:16px;padding:18px;}
+  .mission .tag{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--clay-deep);}
+  .mission .goal{font-size:20px;font-weight:800;margin:6px 0 4px;}
+  .mission .desc{font-size:13.5px;color:var(--ink-soft);line-height:1.5;}
+  .warn{margin-top:14px;background:#fbe9e2;border:1px solid #f0c4b2;color:#a3421c;
+    font-size:12.5px;padding:10px 12px;border-radius:11px;line-height:1.5;display:none;}
+  .warn.show{display:block;}
+
+  .cta{display:block;width:100%;margin-top:16px;padding:17px;border-radius:15px;
+    background:var(--clay);color:#fff;font-size:17px;font-weight:800;box-shadow:0 6px 18px rgba(224,102,42,.35);
+    transition:transform .1s;}
+  .cta:active{transform:scale(.98);}
+  .cta.done{background:var(--grass);box-shadow:none;}
+  .cta:disabled{background:#c8bfad;opacity:.6;box-shadow:none;}
+  .ghost{display:block;width:100%;margin-top:10px;padding:13px;border-radius:13px;
+    background:transparent;color:var(--ink-soft);font-size:14px;border:1px solid var(--line);}
+
+  .foot{margin-top:26px;text-align:center;font-size:11.5px;color:#a89e88;line-height:1.6;}
+
+  /* ---- 측정 화면 ---- */
+  #measure{padding:0;background:#0a1626;}
+  #measure.active{display:flex;flex-direction:column;height:100vh;}
+  #mCanvas{width:100%;flex:1;object-fit:cover;background:#000;min-height:0;}
+  #mTop{position:absolute;top:0;left:0;right:0;padding:16px 18px;
+    background:linear-gradient(180deg,rgba(10,22,38,.85),transparent);color:#fff;z-index:5;}
+  #mTop .mSkill{font-size:13px;font-weight:700;color:var(--gold);letter-spacing:.1em;}
+  #mTop .mHint{font-size:15px;margin-top:4px;font-weight:600;line-height:1.4;text-shadow:0 2px 8px #000;}
+  #mBig{position:absolute;top:50%;left:0;right:0;transform:translateY(-50%);
+    text-align:center;color:#fff;z-index:4;pointer-events:none;}
+  #mBig .num{font-size:120px;font-weight:800;line-height:1;text-shadow:0 4px 20px #000;font-variant-numeric:tabular-nums;}
+  #mBig .lab{font-size:14px;letter-spacing:.3em;opacity:.85;}
+  #mCountdown{position:absolute;inset:0;display:none;place-items:center;z-index:9;
+    font-size:150px;font-weight:900;color:#fff;background:rgba(10,22,38,.4);text-shadow:0 4px 24px #000;}
+  #mBottom{position:absolute;bottom:0;left:0;right:0;padding:18px;z-index:6;
+    background:linear-gradient(0deg,rgba(10,22,38,.9),transparent);
+    display:flex;flex-direction:column;gap:12px;align-items:center;}
+  #mSignals{display:flex;gap:16px;}
+  .sig{display:flex;align-items:center;gap:6px;font-size:12px;color:#cdd6e2;}
+  .sig .led{width:11px;height:11px;border-radius:50%;background:#4a5568;}
+  .sig.on .led{background:var(--grass);box-shadow:0 0 8px var(--grass);}
+  #mBtns{display:flex;gap:12px;width:100%;}
+  #mBtns button{flex:1;padding:14px;border-radius:13px;font-size:15px;font-weight:700;color:#fff;
+    background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.25);}
+  #mBtns .stop{background:var(--clay);border:none;}
+
+  /* ---- 결과 화면 ---- */
+  #result{text-align:center;}
+  .result-card{background:var(--ink);color:var(--paper);border-radius:var(--radius);
+    padding:34px 24px;box-shadow:var(--shadow);margin-top:10px;position:relative;overflow:hidden;}
+  .result-card .sub{font-size:13px;opacity:.8;letter-spacing:.1em;}
+  .result-card .score{font-size:70px;font-weight:800;margin:8px 0;line-height:1;}
+  .result-card .delta{font-size:16px;font-weight:700;}
+  .up{color:var(--gold);}
+  .lvup{margin-top:18px;background:var(--clay);border-radius:14px;padding:16px;font-weight:800;font-size:18px;display:none;}
+  .lvup.show{display:block;animation:pop .5s;}
+
+  /* 실패 → 연습 처방 카드 */
+  .rx{display:none;margin-top:18px;text-align:left;background:var(--paper);
+    border:1.5px solid var(--grass);border-radius:16px;overflow:hidden;box-shadow:var(--shadow);}
+  .rx.show{display:block;animation:pop .5s;}
+  .rx .rx-head{background:var(--grass);color:#fff;padding:12px 18px;font-size:13px;
+    font-weight:800;letter-spacing:.08em;}
+  .rx .rx-body{padding:16px 18px;}
+  .rx .rx-title{font-size:17px;font-weight:800;margin-bottom:8px;}
+  .rx .rx-why{font-size:13px;color:var(--ink-soft);line-height:1.6;margin-bottom:12px;}
+  .rx ol{margin:0;padding-left:20px;}
+  .rx li{font-size:14px;line-height:1.65;margin-bottom:8px;}
+  .rx li b{color:var(--clay-deep);}
+  .rx .rx-foot{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);
+    font-size:13px;font-weight:700;color:var(--grass);}
+  @keyframes pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.05)}100%{transform:scale(1);opacity:1}}
+  .breakdown{margin-top:18px;text-align:left;background:var(--paper);border:1px solid var(--line);
+    border-radius:14px;padding:16px 18px;}
+  .breakdown .row{display:flex;justify-content:space-between;font-size:14px;padding:6px 0;}
+  .breakdown .row b{color:var(--clay);}
+
+  /* ---- 연습 처방 카드 ---- */
+  .drill{margin-top:16px;text-align:left;background:var(--paper);
+    border:1.5px solid var(--grass);border-radius:16px;padding:18px;box-shadow:var(--shadow);}
+  .drill-head{display:flex;justify-content:space-between;align-items:center;}
+  .drill-tag{font-size:11px;font-weight:800;letter-spacing:.12em;color:var(--grass);}
+  .drill-time{font-size:12px;font-weight:700;color:var(--ink-soft);background:var(--cream);
+    padding:4px 10px;border-radius:12px;}
+  .drill-title{font-size:19px;font-weight:800;margin:8px 0 10px;}
+  .drill-steps{margin:0;padding-left:20px;display:grid;gap:9px;}
+  .drill-steps li{font-size:13.5px;line-height:1.6;color:var(--ink-soft);}
+  .drill-steps li::marker{color:var(--grass);font-weight:800;}
+  .drill-cheer{margin-top:14px;font-size:12.5px;font-weight:700;color:var(--grass);
+    border-top:1px dashed var(--line);padding-top:12px;}
+
+  /* ---- 온보딩 ---- */
+  #intro{display:none;}
+  #intro.active{display:flex;flex-direction:column;justify-content:center;min-height:100vh;}
+  .brand{font-size:34px;font-weight:800;line-height:1.1;letter-spacing:-.03em;}
+  .brand .accent{color:var(--clay);}
+  .lead{font-size:15px;color:var(--ink-soft);line-height:1.7;margin-top:14px;}
+  .steps{margin-top:22px;display:grid;gap:10px;}
+  .step{display:flex;gap:12px;align-items:flex-start;background:var(--paper);
+    border:1px solid var(--line);border-radius:13px;padding:13px 15px;}
+  .step .n{width:24px;height:24px;flex:none;border-radius:50%;background:var(--ink);color:#fff;
+    font-size:12px;font-weight:800;display:grid;place-items:center;}
+  .step .t{font-size:13.5px;line-height:1.5;}
+  .err{color:var(--clay-deep);font-size:13px;margin-top:12px;min-height:18px;}
+
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(80px);
+    background:var(--ink);color:#fff;padding:13px 20px;border-radius:30px;font-size:14px;font-weight:600;
+    box-shadow:var(--shadow);opacity:0;transition:.35s;z-index:50;pointer-events:none;max-width:90%;text-align:center;}
+  .toast.show{transform:translateX(-50%) translateY(0);opacity:1;}
 </style>
 </head>
 <body>
-<div id="app">
 
-  <!-- 1. 인트로 -->
-  <div id="screen-intro" class="screen active">
-    <h1>리프팅 카운터</h1>
-    <p>소리 + 자세로 리프팅 횟수를 자동으로 셉니다.<br>먼저 캘리브레이션(전면 카메라)을 하고, 게임은 후면 카메라로 진행합니다.</p>
-    <label class="toggle"><input type="checkbox" id="recToggle" checked> 검증용 영상 녹화 (게임 화면 저장)</label>
-    <button class="big-btn" id="startBtn">시작하기</button>
-    <p class="err" id="introErr"></p>
-    <p class="note">권장: 폰을 땅에 가로로 세우고 전면(셀카) 카메라로 진행합니다. 캘리브레이션은 가까이·조금 멀리에서, 게임은 화면에 전신이 들어오는 위치에서 시작하세요. 외부 라이브러리(MediaPipe) 로딩에 인터넷이 필요합니다.</p>
+<!-- ===== 온보딩 ===== -->
+<section id="intro" class="screen">
+  <div class="eyebrow">40대에 시작한 축구</div>
+  <div class="brand">발끝 <span class="accent">성장일지</span></div>
+  <p class="lead">셀카 한 번으로 오늘의 실력을 측정하고, 레벨을 올려요.<br>
+     리프팅 · 드리블 · 슈팅, 하루 한 번의 도전.</p>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><span class="t">폰을 땅에 <b>가로로</b> 세우고, 화면에 <b>전신</b>이 보이게 서요.</span></div>
+    <div class="step"><span class="n">2</span><span class="t">첫 방문이면 <b>기준 측정</b>으로 소리를 학습해요. 실제로 공을 몇 번 차면 끝.</span></div>
+    <div class="step"><span class="n">3</span><span class="t">매일 <b>레벨에 맞는 미션</b>이 나와요. 성공하면 오르고, 며칠 쉬면 조금씩 내려가요.</span></div>
+  </div>
+  <button class="cta" id="introStart">시작하기</button>
+  <div class="err" id="introErr"></div>
+  <p class="foot">기록은 이 기기에만 저장돼요. 로그인 없음.<br>측정에 카메라·마이크 권한과 인터넷(자세 인식)이 필요해요.</p>
+</section>
+
+<!-- ===== 홈 ===== -->
+<section id="home" class="screen">
+  <div class="hero">
+    <div class="streak" id="streakBadge">🔥 0일</div>
+    <div class="eyebrow">내 종합 레벨</div>
+    <div class="levelnum" id="homeLevel">1</div>
+    <div class="rank" id="homeRank">새싹 풋살러</div>
+    <div class="xpbar"><div class="xpfill" id="homeXp"></div></div>
+    <div class="xptext" id="homeXpText">다음 레벨까지 100 XP</div>
   </div>
 
-  <!-- 2. 캘리브레이션 -->
-  <div id="screen-calib" class="screen">
-    <h1 id="calibTitle">캘리브레이션</h1>
-    <p id="calibMsg">소음 측정 중... 잠시 조용히 기다려주세요.</p>
-    <video id="previewVideo" playsinline muted></video>
-    <div class="dots" id="calibDots"></div>
-    <div class="level-wrap"><div class="level-bar" id="calibLevel"></div></div>
-    <p class="note" id="calibSub">실제로 공을 차는 동작이 있어야 인식됩니다(잡음 자동 제외).</p>
-    <button class="ghost-btn" id="calibRetry" style="display:none">다시 측정</button>
+  <div class="section-title"><h2 style="font-size:18px;">종목별 실력</h2>
+    <span class="muted" style="font-size:12px;">최고 기록 기준</span></div>
+  <div class="skills" id="skillList"></div>
+
+  <div class="mission">
+    <div class="tag">오늘의 미션</div>
+    <div class="goal" id="missionGoal">—</div>
+    <div class="desc" id="missionDesc">—</div>
+    <div class="warn" id="decayWarn"></div>
   </div>
 
-  <!-- 3. 정렬 + 4. 게임 (같은 카메라 화면 공유) -->
-  <div id="screen-game" class="screen" style="padding:0;">
-    <canvas id="gameCanvas"></canvas>
-    <div id="alignMsg">자세 잡는 중...</div>
-    <div id="countdown"></div>
-    <div id="gameUI">
-      <div id="countBox">
-        <div id="count">0</div>
-        <div id="countLabel">COUNT</div>
-      </div>
-      <div id="signals">
-        <div class="sig" id="sigSound"><span class="led"></span>소리</div>
-        <div class="sig" id="sigPose"><span class="led"></span>자세</div>
-      </div>
-      <div class="row" style="flex-direction:column; gap:12px;">
-        <div id="manual">
-          <button class="mbtn" id="minusBtn">−</button>
-          <button class="mbtn" id="plusBtn">＋</button>
-        </div>
-        <button id="endBtn">게임 종료</button>
-      </div>
+  <div class="drill" id="homeRx" style="display:none;">
+    <div class="drill-head">
+      <span class="drill-tag">어제의 연습 처방</span>
+      <span class="drill-time" id="hxTime">5분</span>
+    </div>
+    <div class="drill-title" id="hxTitle">—</div>
+    <ol class="drill-steps" id="hxSteps"></ol>
+    <div class="drill-cheer" id="hxCheer">도전 전에 이 연습부터 하면 성공률이 올라가요.</div>
+  </div>
+
+  <button class="cta" id="startMission">오늘의 도전 시작</button>
+  <button class="ghost" id="freeTry">자유 측정 (기록 반영)</button>
+
+  <p class="foot" id="lastPlay"></p>
+</section>
+
+<!-- ===== 측정 ===== -->
+<section id="measure" class="screen">
+  <canvas id="mCanvas"></canvas>
+  <div id="mTop">
+    <div class="mSkill" id="mSkillName">리프팅</div>
+    <div class="mHint" id="mHint">자세를 잡는 중...</div>
+  </div>
+  <div id="mBig"><div class="num" id="mNum">0</div><div class="lab" id="mLab">COUNT</div></div>
+  <div id="mCountdown"></div>
+  <div id="mBottom">
+    <div id="mSignals">
+      <div class="sig" id="sigSound"><span class="led"></span>소리</div>
+      <div class="sig" id="sigMotion"><span class="led"></span>동작</div>
+    </div>
+    <div id="mBtns">
+      <button id="mMinus">−1</button>
+      <button id="mPlus">+1</button>
+      <button class="stop" id="mStop">완료</button>
     </div>
   </div>
+</section>
 
-  <!-- 5. 결과 -->
-  <div id="screen-result" class="screen">
-    <h1>결과</h1>
-    <div id="resultCount">0</div>
-    <div id="resultGrade"></div>
-    <div id="saveArea"></div>
-    <button class="big-btn" id="againBtn">다시 도전</button>
-    <p class="note">※ 실제 앱에서는 1일 1회 제한이 들어가지만, 검증용 프로토타입이라 제한 없이 반복할 수 있습니다.</p>
+<!-- ===== 결과 ===== -->
+<section id="result" class="screen">
+  <div class="eyebrow" id="rSkillEyebrow">리프팅 결과</div>
+  <div class="result-card">
+    <div class="sub" id="rSub">오늘의 기록</div>
+    <div class="score" id="rScore">0</div>
+    <div class="delta" id="rDelta"></div>
+    <div class="lvup" id="rLvup">🎉 레벨 업!</div>
   </div>
+  <div class="breakdown" id="rBreakdown"></div>
+  <div class="rx" id="rRx">
+    <div class="rx-head" id="rxHead">📋 내일을 위한 연습 처방</div>
+    <div class="rx-body">
+      <div class="rx-title" id="rxTitle"></div>
+      <div class="rx-why" id="rxWhy"></div>
+      <ol id="rxSteps"></ol>
+      <div class="rx-foot" id="rxFoot"></div>
+    </div>
+  </div>
+  <button class="cta done" id="rHome">홈으로</button>
+</section>
 
-  <video id="video" playsinline muted></video>
-</div>
+<div class="toast" id="toast"></div>
+
+<!-- 숨김 분석용 비디오 -->
+<video id="video" playsinline muted style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;"></video>
 
 <script type="module">
-/* =========================================================================
-   리프팅 카운터 프로토타입
-   - 소리(주 카운터) + 자세(필터)의 멀티모달 카운팅
-   - 캘리브레이션으로 타격음 주파수 대역 + 임계값을 자동 산출
-   - 공 추적은 사용하지 않음(흰공+잔디 인식이 불안정). 공 떨어짐은
-     "일정 시간 타격 없음"으로 판정한다.
-   ========================================================================= */
+// MediaPipe는 측정 시점에 동적 로딩(실패해도 앱 부팅은 유지)
+let PoseLandmarker=null, FilesetResolver=null;
 
-import { PoseLandmarker, FilesetResolver }
-  from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12";
+/* =====================================================================
+   발끝 성장일지 — 3종목 측정 + 레벨/미션/하양 시스템
+   ---------------------------------------------------------------------
+   측정 엔진(공통): 전면 카메라 + 소리(밴드 에너지) + 자세(다리 움직임)
+   - 리프팅: 소리 온셋 × 다리 움직임 = 카운트
+   - 드리블: 좌우 빠른 발 터치 리듬 카운트(소리 보조)
+   - 슈팅  : 제한시간 내 슈팅 동작(큰 다리 스윙) 반복 카운트
+   점수: 자기 최고기록(PB) 대비 성장 + 절대 실력 → 종목 레벨 → 종합 레벨
+   ===================================================================== */
 
-// ---- DOM ----
-const $ = id => document.getElementById(id);
-const screens = { intro:$('screen-intro'), calib:$('screen-calib'), game:$('screen-game'), result:$('screen-result') };
-function show(name){ for(const k in screens) screens[k].classList.toggle('active', k===name); }
+const $=id=>document.getElementById(id);
+const screens=['intro','home','measure','result'];
+function show(name){ screens.forEach(s=>$(s).classList.toggle('active',s===name)); }
 
-const video = $('video');                 // 분석 소스 (숨김)
-const preview = $('previewVideo');         // 캘리브레이션 미리보기
-const canvas = $('gameCanvas');
-const ctx = canvas.getContext('2d');
+// ---------- 데이터 모델 ----------
+const SKILLS=[
+  {key:'lifting', name:'리프팅', icon:'⚽', unit:'개',
+   sub:'발목 고정, 연속 리프팅', measure:'count'},
+  {key:'dribble', name:'드리블', icon:'🌀', unit:'터치',
+   sub:'빠른 발 터치 리듬', measure:'rhythm'},
+  {key:'shooting', name:'슈팅', icon:'🎯', unit:'회',
+   sub:'20초 슈팅 동작 반복', measure:'reps'},
+];
+const RANKS=[ // 종합 레벨 → 칭호
+  [1,'새싹 풋살러'],[3,'공 만지는 재미'],[6,'동네 유망주'],[10,'주말 에이스'],
+  [15,'풋살장 단골'],[20,'초보 졸업'],[26,'숨은 실력자'],[33,'마을 메시'],[40,'레전드']
+];
 
-// ---- 상태 ----
-let audioStream=null, videoStream=null, audioCtx=null, analyser=null, freqData=null;
-let poseLandmarker=null, poseReady=false;
-let phase='idle';        // idle, calNoise, calClose, calFar, align, countdown, game, end
-let recordingEnabled=true;
+// ---------- 실패 → 연습 처방 DB ----------
+// tier: low(목표 50%미만·기초감각) / mid(50~80%·폼교정) / near(80%이상·리듬멘탈)
+const DRILLS={
+  lifting:{
+    low:{title:'발목 고정 감각 찾기',time:'5분',steps:[
+      '신발 신은 채로 발가락으로 밑창을 꾹 눌러보세요. 발목이 단단히 잡히는 그 감각이 리프팅의 시작이에요.',
+      '그 감각을 유지한 채, 손으로 공을 떨어뜨려 발등으로 한 번 차서 다시 손으로 잡기 × 10회.',
+      '공이 회전 없이 똑바로 떠오르면 성공. 튀는 방향이 제멋대로면 발목이 풀린 거예요.']},
+    mid:{title:'발목 펴서 높이 차기',time:'7분',steps:[
+      '발목을 쭉 편 상태로 고정하고, 허리 높이에서 차서 머리 높이까지 올린다는 느낌으로.',
+      '연속 2~3개씩 끊어서 차고, 발등 정중앙에 맞는 느낌을 기억하세요.',
+      '높이가 일정해지면 연속 개수를 1개씩 늘려가세요.']},
+    near:{title:'끝까지 보고 이어가기',time:'5분',steps:[
+      '거의 다 왔어요! 이제 개수가 아니라 시선 싸움이에요.',
+      '공을 바닥에 한 번 튀기고, 발에 닿을 때까지 공에서 눈을 떼지 마세요 × 10회.',
+      '흐트러진 공도 포기하지 말고 따라가서 살리는 연습. 그 한 번이 기록을 만들어요.']},
+  },
+  dribble:{
+    low:{title:'제자리 발바닥 탭',time:'5분',steps:[
+      '공 위에 발바닥을 번갈아 올리는 탭 동작 30초 × 3세트. 공은 안 움직여도 돼요.',
+      '리듬이 끊기지 않는 게 목표. 속도보다 일정함이 먼저예요.',
+      '무릎을 살짝 굽히고 시선은 공 조금 앞에 두세요.']},
+    mid:{title:'인사이드 좌우 밀기',time:'7분',steps:[
+      '양발 인사이드로 공을 좌우로 톡톡 밀어주기. 보폭은 어깨보다 좁게.',
+      '공이 발에서 30cm 이상 떨어지면 리듬이 무너진 거예요. 가까이 붙이세요.',
+      '20터치 연속 이어지면 조금씩 템포를 올려보세요.']},
+    near:{title:'템포 유지 챌린지',time:'5분',steps:[
+      '거의 성공이었어요. 이제 후반 집중력 싸움이에요.',
+      '터치할 때 속으로 "하나, 둘" 박자를 세면서 메트로놈처럼 일정하게.',
+      '마지막 10터치가 처음 10터치와 같은 리듬이면 내일은 성공합니다.']},
+  },
+  shooting:{
+    low:{title:'디딤발 위치 잡기',time:'5분',steps:[
+      '공 없이 쉐도우 스윙부터. 디딤발을 공 옆에 딛는 위치를 몸에 새기세요 × 10회.',
+      '디딤발 무릎을 살짝 굽혔다가, 펴면서 차는 발을 올려요.',
+      '스윙할 때 발목은 아까 그 감각(발가락으로 밑창 누르기)으로 고정.']},
+    mid:{title:'낮췄다 올라오며 차기',time:'7분',steps:[
+      '디딤발을 낮췄다가 올라오는 반동으로 차면 힘이 덜 들고 리듬이 붙어요.',
+      '3회 스윙 + 3초 휴식을 한 세트로, 폼이 안 무너지는 페이스를 찾으세요.',
+      '팔을 벌려 균형 잡는 것도 잊지 마세요.']},
+    near:{title:'세트 페이스 관리',time:'5분',steps:[
+      '한 끗 차이였어요. 초반에 몰아치다 후반에 무너진 패턴일 가능성이 커요.',
+      '20초를 5초×4구간으로 나눠 각 구간 같은 횟수를 노려보세요.',
+      '마지막 5초에 1회 더 얹는다는 마음으로. 그 1회가 목표를 넘깁니다.']},
+  },
+};
+function pickDrill(skillKey,score,target){
+  const ratio=target>0? score/target : 1;
+  const tier= ratio<0.5?'low' : ratio<0.8?'mid' : 'near';
+  return {tier,drill:DRILLS[skillKey][tier]};
+}
 
-// 캘리브레이션 학습 결과
-const learn = { noiseSpectrum:null, noiseTotal:0, bandStart:0, bandEnd:0, threshold:0, noiseBand:0 };
+const DEFAULT={
+  version:1,
+  levels:{lifting:1,dribble:1,shooting:1},
+  pb:{lifting:0,dribble:0,shooting:0},          // personal best
+  xp:{lifting:0,dribble:0,shooting:0},
+  calib:null,                                    // {bandStart,bandEnd,threshold,noiseBand}
+  lastPlayDate:null,                             // 'YYYY-MM-DD'
+  streak:0,
+  todayMissionDone:null,                         // date string when done
+  todayMissionResult:null,                       // 'ok' | 'fail'
+  pendingRx:null,                                // 실패 처방 리마인드 {date,skillKey,tier,gap}
+  history:[],                                     // {date,skill,score,level}
+};
+let S=load();
 
-// 캘리브레이션 수집
-let calCaptures=[], calNeeded=4, calNoiseFrames=[], calNoiseCount=0;
-let rollingTotal=[], lastOnset=0;
+function load(){
+  try{ const r=JSON.parse(localStorage.getItem('footlog')); if(r&&r.version) return Object.assign({},DEFAULT,r); }catch(_){}
+  return JSON.parse(JSON.stringify(DEFAULT));
+}
+function save(){ try{ localStorage.setItem('footlog',JSON.stringify(S)); }catch(_){} }
+function today(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function daysBetween(a,b){ return Math.round((new Date(b)-new Date(a))/86400000); }
 
-// 게임 상태
-let count=0, lastHitTime=0, gameStartTime=0, prevAboveThresh=false;
-const DROP_TIMEOUT_MS = 2500;   // 이 시간 동안 타격 없으면 공 떨어진 것으로 보고 종료
-const HIT_DEBOUNCE_MS = 180;
-let lastCountTime=0;
+// ---------- 레벨 곡선 ----------
+// 초반 폭발: Lv당 필요 XP = 60 + (lv-1)^1.55 * 26  (로그 유사)
+function xpForLevel(lv){ return Math.round(60 + Math.pow(lv-1,1.55)*26); }
+// 절대 실력 → "그 기록이면 이 레벨은 돼야 한다"는 바닥 레벨 (종목별 기준치)
+const SKILL_SCALE={ // 이 값이 Lv기준. count가 scale*lv 정도면 그 레벨
+  lifting: n => levelFromCurve(n, [0,3,6,10,15,21,28,36,45,55,66,78,91,105,120,140,165,195,230,270]),
+  dribble: n => levelFromCurve(n, [0,8,16,26,38,52,68,86,106,128,152,178,206,236,268,302,340,382,428,478]),
+  shooting:n => levelFromCurve(n, [0,3,5,7,9,11,13,15,17,19,22,25,28,31,34,38,42,46,50,55]),
+};
+function levelFromCurve(v,thresh){ let lv=1; for(let i=0;i<thresh.length;i++){ if(v>=thresh[i]) lv=i+1; } return lv; }
 
-// 자세(포즈) 상태
-let lastPose=null, lastPoseTime=0, poseRunAt=0;
-const POSE_INTERVAL_MS = 70;    // 포즈 추론 주기(성능 보호용)
-let limbBuffer=[];              // {t, y} 발/무릎 평균 높이 이력
+function overallLevel(){ const l=S.levels; return Math.max(1, Math.round((l.lifting+l.dribble+l.shooting)/3)); }
+function rankName(lv){ let r=RANKS[0][1]; for(const [n,nm] of RANKS){ if(lv>=n) r=nm; } return r; }
 
-// 정렬 안정화
-let alignGoodSince=0;
-
-// 녹화
-let recorder=null, recChunks=[], recMime='';
-
-// FFT 파라미터
-const FFT=2048;
-
-// ---------------------------------------------------------------- 시작
-$('startBtn').addEventListener('click', async ()=>{
-  $('introErr').textContent='';
-  recordingEnabled = $('recToggle').checked;
-  try{
-    // 오디오: 가공 없이 원음을 받아야 타격 트랜지언트가 살아있음
-    audioStream = await navigator.mediaDevices.getUserMedia({
-      audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
-    });
-    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
-    if(audioCtx.state==='suspended') await audioCtx.resume();
-    const src = audioCtx.createMediaStreamSource(audioStream);
-    analyser = audioCtx.createAnalyser();
-    analyser.fftSize = FFT;
-    analyser.smoothingTimeConstant = 0;
-    src.connect(analyser);
-    freqData = new Uint8Array(analyser.frequencyBinCount);
-
-    // 포즈 모델 로딩(실패해도 소리 단독으로 진행)
-    loadPose();  // 비동기, 기다리지 않음
-
-    // 전면 카메라로 캘리브레이션
-    await startCamera('user');
-    preview.srcObject = videoStream;
-    await preview.play().catch(()=>{});
-
-    beginCalibration();
-    show('calib');
-    requestAnimationFrame(loop);
-  }catch(e){
-    $('introErr').textContent = '카메라/마이크 권한이 필요합니다. ('+(e.name||e.message)+')';
+// ---------- 하양(decay) ----------
+function applyDecay(){
+  if(!S.lastPlayDate) return;
+  const gap=daysBetween(S.lastPlayDate,today());
+  if(gap<=2) return;                        // 2일까진 봐줌
+  const decayDays=gap-2;                    // 3일째부터 하루 -1
+  if(decayDays<=0) return;
+  for(const k of ['lifting','dribble','shooting']){
+    S.levels[k]=Math.max(1, S.levels[k]-decayDays);
   }
-});
+  // 하양되면 XP는 새 레벨 시작점으로
+  save();
+}
 
+// ---------- 미션 생성 ----------
+function todaysMission(){
+  // 날짜 시드로 종목 회전(매일 다른 종목, 3일 주기)
+  const seed=parseInt(today().replace(/-/g,''))%3;
+  const skill=SKILLS[seed];
+  const lv=S.levels[skill.key];
+  const pb=S.pb[skill.key];
+  // 목표치: 현재 레벨 기준선의 약간 위 or PB의 90% 중 낮은 쪽(달성감 우선, 초반 쉬움)
+  const base=missionTarget(skill.key,lv);
+  const target=Math.max(1, Math.round(lv<=5 ? base*0.85 : base));
+  return {skill,lv,target};
+}
+function missionTarget(key,lv){
+  const map={
+    lifting:[0,3,6,10,15,21,28,36,45,55,66,78,91,105,120,140,165,195,230,270],
+    dribble:[0,8,16,26,38,52,68,86,106,128,152,178,206,236,268,302,340,382,428,478],
+    shooting:[0,3,5,7,9,11,13,15,17,19,22,25,28,31,34,38,42,46,50,55],
+  };
+  const arr=map[key]; return arr[Math.min(lv,arr.length-1)]||arr[arr.length-1];
+}
+
+// ---------- 홈 렌더 ----------
+function renderHome(){
+  applyDecay();
+  const oa=overallLevel();
+  $('homeLevel').textContent=oa;
+  $('homeRank').textContent=rankName(oa);
+  // 종합 XP바(평균 진행률)
+  let prog=0; for(const k of ['lifting','dribble','shooting']){ prog+=S.xp[k]/xpForLevel(S.levels[k]); }
+  prog=Math.min(1,prog/3);
+  $('homeXp').style.width=(prog*100)+'%';
+  $('homeXpText').textContent='종목별로 도전해서 레벨을 올려요';
+
+  $('streakBadge').textContent='🔥 '+S.streak+'일';
+
+  // 종목 카드
+  const list=$('skillList'); list.innerHTML='';
+  for(const sk of SKILLS){
+    const lv=S.levels[sk.key], pb=S.pb[sk.key];
+    const need=xpForLevel(lv), have=S.xp[sk.key];
+    const el=document.createElement('div'); el.className='skill';
+    el.innerHTML=`<div class="ic">${sk.icon}</div>
+      <div class="body">
+        <div class="name">${sk.name} <span class="muted" style="font-weight:500;font-size:12px;">Lv.${lv}</span></div>
+        <div class="sub">${sk.sub} · 최고 ${pb}${sk.unit}</div>
+        <div class="minibar"><div class="minifill" style="width:${Math.min(100,have/need*100)}%"></div></div>
+      </div>
+      <div class="lv">Lv.${lv}</div>`;
+    list.appendChild(el);
+  }
+
+  // 미션
+  const m=todaysMission();
+  currentMission=m;
+  const done = S.todayMissionDone===today();
+  const failed = done && S.todayMissionResult==='fail';
+  $('missionGoal').textContent=`${m.skill.name} ${m.target}${m.skill.unit}`;
+  $('missionDesc').textContent= failed
+    ? `오늘 도전은 아쉽게 미달! 처방받은 연습을 자유 측정으로 해보고, 내일 같은 미션에 재도전하세요.`
+    : `오늘은 ${m.skill.name} 도전! 목표 ${m.target}${m.skill.unit} 이상이면 성공, 레벨이 오릅니다. (현재 Lv.${m.lv})`;
+  const btn=$('startMission');
+  if(done){
+    btn.textContent = failed ? '내일 다시 도전 (오늘은 연습!)' : '오늘 도전 완료 ✓';
+    btn.classList.add('done'); btn.disabled=false;
+  }
+  else{ btn.textContent='오늘의 도전 시작'; btn.classList.remove('done'); btn.disabled=false; }
+
+  // 하양 경고
+  const warn=$('decayWarn');
+  if(S.lastPlayDate){
+    const gap=daysBetween(S.lastPlayDate,today());
+    if(gap>=2){ warn.classList.add('show');
+      warn.textContent = gap>=3
+        ? `⚠️ ${gap}일 동안 도전이 없어 레벨이 내려가고 있어요. 오늘 도전하면 하락이 멈춰요.`
+        : `내일까지 도전 안 하면 레벨이 조금씩 내려가요.`;
+    } else warn.classList.remove('show');
+    $('lastPlay').textContent='마지막 도전: '+S.lastPlayDate;
+  } else { warn.classList.remove('show'); $('lastPlay').textContent='아직 첫 도전 전이에요.'; }
+
+  // 어제 실패 처방 리마인드 (당일 실패 직후 + 다음날 도전 전까지 노출)
+  const hx=$('homeRx');
+  if(S.pendingRx && S.todayMissionDone!==today()){
+    const rx=S.pendingRx;
+    const sk=SKILLS.find(s=>s.key===rx.skillKey);
+    const drill=DRILLS[rx.skillKey][rx.tier];
+    $('hxTime').textContent=drill.time;
+    $('hxTitle').textContent=drill.title;
+    $('hxSteps').innerHTML=drill.steps.map(s=>`<li>${s}</li>`).join('');
+    $('hxCheer').textContent = rx.tier==='near'
+      ? `지난 도전, 딱 ${rx.gap}${sk.unit} 차이였어요. 이 연습이면 오늘은 넘습니다.`
+      : `도전 전에 이 연습부터 하면 성공률이 올라가요. (지난 목표까지 ${rx.gap}${sk.unit})`;
+    hx.style.display='block';
+  } else hx.style.display='none';
+}
+let currentMission=null;
+
+// ---------- 미디어/엔진 ----------
+let audioStream,videoStream,audioCtx,analyser,freqData;
+let poseLandmarker=null,poseReady=false;
+const FFT=2048, POSE_MS=70;
+const video=$('video');
+const canvas=$('mCanvas'), ctx=canvas.getContext('2d');
+
+async function ensureMedia(){
+  if(!audioStream){
+    audioStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==='suspended') await audioCtx.resume();
+    const src=audioCtx.createMediaStreamSource(audioStream);
+    analyser=audioCtx.createAnalyser(); analyser.fftSize=FFT; analyser.smoothingTimeConstant=0;
+    src.connect(analyser); freqData=new Uint8Array(analyser.frequencyBinCount);
+  }
+  if(!videoStream){
+    videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}}});
+    video.srcObject=videoStream; await video.play().catch(()=>{});
+  }
+  if(!poseLandmarker && !poseTried){ poseTried=true; loadPose(); }
+}
+let poseTried=false;
 async function loadPose(){
   try{
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm");
-    const opts = {
-      baseOptions:{ modelAssetPath:
-        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-        delegate:"GPU" },
-      runningMode:"VIDEO", numPoses:1
-    };
-    try{ poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts); }
-    catch(_){ opts.baseOptions.delegate="CPU"; poseLandmarker = await PoseLandmarker.createFromOptions(vision, opts); }
+    const mod=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12");
+    PoseLandmarker=mod.PoseLandmarker; FilesetResolver=mod.FilesetResolver;
+    const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.12/wasm");
+    const opts={baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",delegate:"GPU"},runningMode:"VIDEO",numPoses:1};
+    try{ poseLandmarker=await PoseLandmarker.createFromOptions(vision,opts); }
+    catch(_){ opts.baseOptions.delegate="CPU"; poseLandmarker=await PoseLandmarker.createFromOptions(vision,opts); }
     poseReady=true;
-  }catch(e){
-    poseReady=false; poseLandmarker=null;
-    console.warn('Pose 로딩 실패 - 소리 단독 모드', e);
-  }
+  }catch(e){ poseReady=false; console.warn('pose load fail',e); }
 }
 
-// ---------------------------------------------------------------- 카메라
-async function startCamera(facing){
-  if(videoStream) videoStream.getTracks().forEach(t=>t.stop());
-  videoStream = await navigator.mediaDevices.getUserMedia({
-    video:{ facingMode: facing, width:{ideal:1280}, height:{ideal:720} }
-  });
-  video.srcObject = videoStream;
-  await video.play().catch(()=>{});
-  // 초광각(0.5배) 시도 - iOS Safari는 보통 미지원이라 안되면 그냥 일반 후면
-  const track = videoStream.getVideoTracks()[0];
-  try{
-    const caps = track.getCapabilities ? track.getCapabilities() : {};
-    if(caps.zoom && typeof caps.zoom.min==='number'){
-      await track.applyConstraints({ advanced:[{ zoom: caps.zoom.min }] });
-    }
-  }catch(_){}
+function drawMirror(){ ctx.save(); ctx.translate(canvas.width,0); ctx.scale(-1,1);
+  ctx.drawImage(video,0,0,canvas.width,canvas.height); ctx.restore(); }
+function resize(){ canvas.width=video.videoWidth||1280; canvas.height=video.videoHeight||720; }
+
+// ---------- 측정 상태 ----------
+let phase='idle';   // calib / align / countdown / run
+let mSkill=null, mTarget=0, isMission=false;
+let count=0, runStart=0, lastPoseT=0, poseRunAt=0, prevAbove=false, lastCountT=0;
+let limbBuf=[], lastLimbY=null, dribbleSide=null, lastMotionT=0;
+let calState=null; // {step,noise,frames,caps,caps2,lastOn}
+
+function setSig(id,on){ $(id).classList.toggle('on',!!on); }
+
+// ---------- 측정 시작 ----------
+async function beginMeasure(skill,target,mission){
+  mSkill=skill; mTarget=target||0; isMission=!!mission;
+  $('mSkillName').textContent=skill.name+(isMission?` · 목표 ${target}${skill.unit}`:' · 자유 측정');
+  $('mLab').textContent=skill.unit.toUpperCase();
+  count=0; $('mNum').textContent='0';
+  show('measure');
+  try{ await ensureMedia(); }catch(e){ toast('카메라/마이크 권한이 필요해요'); show('home'); return; }
+  resize();
+  if(!S.calib){ startCalib(); } else { startAlign(); }
+  requestAnimationFrame(loop);
 }
 
-// ---------------------------------------------------------------- 캘리브레이션
-function beginCalibration(){
-  phase='calNoise';
-  calCaptures=[]; calNoiseFrames=[]; calNoiseCount=0; rollingTotal=[]; lastOnset=0;
-  $('calibTitle').textContent='캘리브레이션 ①';
-  $('calibMsg').textContent='소음 측정 중... 1~2초간 조용히 기다려주세요.';
-  $('calibSub').textContent='주변 소음 기준선을 잡습니다.';
-  $('calibRetry').style.display='none';
-  drawDots(0,8);
+// ---------- 캘리브레이션(최초 1회) ----------
+function startCalib(){
+  phase='calib';
+  calState={step:'noise',noise:null,noiseVal:0,frames:[],n:0,caps:[],caps2:[],lastOn:0,roll:[]};
+  $('mHint').textContent='기준 측정: 1~2초 조용히 기다려요';
+  $('mBig').style.display='none';
 }
-function drawDots(on,total){
-  const wrap=$('calibDots'); wrap.innerHTML='';
-  for(let i=0;i<total;i++){ const d=document.createElement('div'); d.className='dot'+(i<on?' on':''); wrap.appendChild(d); }
-}
-
 function calibFrame(now){
   analyser.getByteFrequencyData(freqData);
-  const n = freqData.length;
-  let total=0; for(let i=0;i<n;i++) total+=freqData[i];
-
-  // 레벨바
-  $('calibLevel').style.width = Math.min(100, total/(n*0.6))+'%';
-
-  if(phase==='calNoise'){
-    calNoiseFrames.push(Float32Array.from(freqData));
-    calNoiseCount++;
-    if(calNoiseCount>=45){ // ~1.5초
-      // 노이즈 스펙트럼 평균
+  const n=freqData.length; let total=0; for(let i=0;i<n;i++) total+=freqData[i];
+  const c=calState;
+  if(c.step==='noise'){
+    c.frames.push(Float32Array.from(freqData)); c.n++;
+    if(c.n>=45){
       const avg=new Float32Array(n);
-      for(const f of calNoiseFrames) for(let i=0;i<n;i++) avg[i]+=f[i];
-      for(let i=0;i<n;i++) avg[i]/=calNoiseFrames.length;
-      learn.noiseSpectrum=avg;
-      learn.noiseTotal=avg.reduce((a,b)=>a+b,0);
-      // 다음: 가까이 4회
-      phase='calClose'; calCaptures=[];
-      $('calibTitle').textContent='캘리브레이션 ②';
-      $('calibMsg').textContent='가까이(약 1.5m)에서 리프팅 4번 차주세요.';
-      $('calibSub').textContent='떨어뜨려도 괜찮아요. 다시 차면 됩니다.';
-      drawDots(0,8);
+      for(const f of c.frames) for(let i=0;i<n;i++) avg[i]+=f[i];
+      for(let i=0;i<n;i++) avg[i]/=c.frames.length;
+      c.noise=avg; c.noiseVal=avg.reduce((a,b)=>a+b,0);
+      c.step='hit'; $('mHint').textContent='공을 발로 4번 차주세요 (기준 학습)';
     }
     return;
   }
-
-  if(phase==='calClose' || phase==='calFar'){
-    // 캘리브레이션에서도 포즈를 돌려 "차는 동작" 여부를 확인한다.
-    // (소리만으로 학습하면 바람/주변 소음을 타격으로 오학습하기 때문)
-    updateCalibMotion(now);
-
-    // 비율 기반 온셋 감지(임계값 없이) - 캘리브레이션 전용
-    rollingTotal.push(total); if(rollingTotal.length>10) rollingTotal.shift();
-    const avgRoll = rollingTotal.reduce((a,b)=>a+b,0)/rollingTotal.length;
-    const floor = learn.noiseTotal;
-    const soundOnset = total > Math.max(floor*3, floor+250)
-                 && total > avgRoll*2.2
-                 && (now-lastOnset)>220;
-
-    // 모션 게이트: 차는 동작이 함께 있어야 유효 타격으로 인정.
-    // 단, 포즈가 로딩 안 됐거나 사람이 안 잡히면(=확인 불가) 소리만으로 통과(폴백).
-    const motionOK = (!poseReady) || calLimbMoving || (now-calLastPoseTime>=600);
-
-    if(soundOnset && motionOK){
-      lastOnset=now;
-      calCaptures.push(Float32Array.from(freqData));
-      const got = calCaptures.length;
-      drawDots(phase==='calClose'? got : 4+got, 8);
-      if(phase==='calClose' && got>=4){
-        phase='calFar'; calCaptures2=calCaptures.slice(); calCaptures=[];
-        $('calibTitle').textContent='캘리브레이션 ③';
-        $('calibMsg').textContent='조금 멀리(약 3m)에서 리프팅 4번 차주세요.';
-      } else if(phase==='calFar' && got>=4){
-        finishCalibration(calCaptures2.concat(calCaptures));
-      }
-    } else if(soundOnset && !motionOK){
-      // 소리는 났지만 차는 동작이 없음 → 잡음으로 보고 무시(피드백만)
-      $('calibSub').textContent='소리는 감지됐지만 차는 동작이 없어요 (잡음으로 제외).';
+  if(c.step==='hit'){
+    // 모션 확인
+    const moving=limbMoving(now);
+    c.roll.push(total); if(c.roll.length>10) c.roll.shift();
+    const avgRoll=c.roll.reduce((a,b)=>a+b,0)/c.roll.length;
+    const onset= total>Math.max(c.noiseVal*3,c.noiseVal+250) && total>avgRoll*2.2 && (now-c.lastOn)>220;
+    const motionOK=(!poseReady)||moving||(now-lastPoseT>=600);
+    setSig('sigSound',onset); setSig('sigMotion',moving);
+    if(onset&&motionOK){ c.lastOn=now; c.caps.push(Float32Array.from(freqData));
+      $('mHint').textContent=`좋아요! ${c.caps.length}/4`;
+      if(c.caps.length>=4) finishCalib(c);
     }
   }
 }
-
-// 캘리브레이션용 포즈/모션 추적 ----------------------------------------
-let calLimbBuffer=[], calLimbMoving=false, calLastPoseTime=0, calPoseRunAt=0;
-function updateCalibMotion(now){
-  if(!poseReady || !poseLandmarker) return;
-  if(now-calPoseRunAt>POSE_INTERVAL_MS){
-    calPoseRunAt=now;
-    try{
-      const res=poseLandmarker.detectForVideo(video, now);
-      if(res && res.landmarks && res.landmarks.length){
-        const lm=res.landmarks[0]; calLastPoseTime=now;
-        const limbY=(lm[27].y+lm[28].y+lm[25].y+lm[26].y)/4; // 발/무릎 평균 높이
-        calLimbBuffer.push({t:now,y:limbY});
-        while(calLimbBuffer.length && now-calLimbBuffer[0].t>500) calLimbBuffer.shift();
-        if(calLimbBuffer.length>2){
-          let mn=9,mx=-9; for(const b of calLimbBuffer){ if(b.y<mn)mn=b.y; if(b.y>mx)mx=b.y; }
-          calLimbMoving = (mx-mn)>0.010;  // 전면 카메라 기준으로 다소 낮춘 임계값
-        }
-      }
-    }catch(_){}
-  } else {
-    // 추론 안 한 프레임에서도 최근 움직임 상태는 시간 경과로 자연 소멸
-    if(now-calLastPoseTime>600) calLimbMoving=false;
-  }
-}
-let calCaptures2=[];
-
-function finishCalibration(allCaptures){
-  const n = freqData.length;
-  // 8회 평균 스펙트럼 - 노이즈 차감
+function finishCalib(c){
+  const n=freqData.length;
   const avg=new Float32Array(n);
-  for(const c of allCaptures) for(let i=0;i<n;i++) avg[i]+=c[i];
-  for(let i=0;i<n;i++) avg[i]/=allCaptures.length;
-  const diff=new Float32Array(n);
-  let peak=0;
-  for(let i=0;i<n;i++){ diff[i]=Math.max(0, avg[i]-(learn.noiseSpectrum?learn.noiseSpectrum[i]:0)); if(diff[i]>peak)peak=diff[i]; }
-
-  // 탐색 범위: 약 80Hz~3000Hz
-  const sr = audioCtx.sampleRate;
-  const hzToBin = hz => Math.round(hz*FFT/sr);
-  const lo = Math.max(1, hzToBin(80)), hi = Math.min(n-1, hzToBin(3000));
-  const cut = peak*0.4;
-  let bStart=-1,bEnd=-1;
-  for(let i=lo;i<=hi;i++){ if(diff[i]>=cut){ if(bStart<0)bStart=i; bEnd=i; } }
-  if(bStart<0){ bStart=lo; bEnd=hi; } // 안전장치
-  learn.bandStart=bStart; learn.bandEnd=bEnd;
-
-  // 밴드 에너지 기준
-  const bandEnergy = arr => { let s=0; for(let i=bStart;i<=bEnd;i++) s+=arr[i]; return s; };
-  const energies = allCaptures.map(bandEnergy).sort((a,b)=>a-b);
-  learn.noiseBand = learn.noiseSpectrum? bandEnergy(learn.noiseSpectrum):0;
-  // 가장 약한 타격(보통 먼 거리)도 잡도록 최솟값의 55%, 단 노이즈보다 충분히 위
-  learn.threshold = Math.max(energies[0]*0.55, learn.noiseBand*1.8 + 30);
-
-  // 검증: 8회 모두 임계값 이상인가
-  const passed = energies.filter(e=>e>=learn.threshold).length;
-  $('calibTitle').textContent='캘리브레이션 완료';
-  if(passed>=7){
-    $('calibMsg').textContent=`감지 ${passed}/8 ✓ — 잘 학습됐어요. 게임으로 넘어갑니다.`;
-    $('calibSub').textContent='';
-    drawDots(8,8);
-    setTimeout(goToAlign, 1200);
-  }else{
-    $('calibMsg').textContent=`감지 ${passed}/8 — 신호가 약해요. 다시 측정할게요.`;
-    $('calibRetry').style.display='inline-block';
-    phase='idle';
-  }
-}
-$('calibRetry').addEventListener('click', beginCalibration);
-
-// ---------------------------------------------------------------- 정렬(전면 유지)
-async function goToAlign(){
-  show('game');
-  // 전면 카메라 그대로 사용(사용자가 자기 모습을 보며 안심하고 시작)
-  $('alignMsg').textContent='자세 잡는 중...';
-  // 카메라는 이미 전면('user')으로 켜져 있으므로 재요청하지 않는다.
-  // (혹시 스트림이 끊겼으면 복구)
-  if(!videoStream || !videoStream.active){
-    try{ await startCamera('user'); }catch(_){}
-  }
-  resizeCanvas();
-  phase='align'; alignGoodSince=0;
-  $('gameUI').style.opacity='0.25';
-}
-function resizeCanvas(){
-  canvas.width = video.videoWidth || 1280;
-  canvas.height = video.videoHeight || 720;
+  for(const cap of c.caps) for(let i=0;i<n;i++) avg[i]+=cap[i];
+  for(let i=0;i<n;i++) avg[i]/=c.caps.length;
+  const diff=new Float32Array(n); let peak=0;
+  for(let i=0;i<n;i++){ diff[i]=Math.max(0,avg[i]-(c.noise?c.noise[i]:0)); if(diff[i]>peak)peak=diff[i]; }
+  const sr=audioCtx.sampleRate, hzToBin=hz=>Math.round(hz*FFT/sr);
+  const lo=Math.max(1,hzToBin(80)), hi=Math.min(n-1,hzToBin(3000)), cut=peak*0.4;
+  let bs=-1,be=-1; for(let i=lo;i<=hi;i++){ if(diff[i]>=cut){ if(bs<0)bs=i; be=i; } }
+  if(bs<0){ bs=lo; be=hi; }
+  const bandE=arr=>{let s=0;for(let i=bs;i<=be;i++)s+=arr[i];return s;};
+  const es=c.caps.map(bandE).sort((a,b)=>a-b);
+  const noiseBand=c.noise?bandE(c.noise):0;
+  S.calib={bandStart:bs,bandEnd:be,threshold:Math.max(es[0]*0.55,noiseBand*1.8+30),noiseBand};
+  save();
+  toast('기준 학습 완료!');
+  startAlign();
 }
 
+// ---------- 정렬 ----------
+function startAlign(){ phase='align'; alignSince=0; $('mBig').style.display='none'; $('mHint').textContent='화면에 전신이 보이게 서주세요'; }
+let alignSince=0;
 function alignFrame(now){
-  if(!video.videoWidth) return;
-  if(canvas.width!==video.videoWidth) resizeCanvas();
-  drawMirrored();   // 전면 카메라: 거울처럼 좌우 반전해서 표시
-
-  if(!poseReady || !poseLandmarker){
-    // 포즈 없으면 정렬 검사 생략, 바로 카운트다운
-    $('alignMsg').textContent='준비되면 시작합니다 (자세 인식 없이 소리로만 셉니다)';
-    if(!alignGoodSince) alignGoodSince=now;
-    if(now-alignGoodSince>1500){ startCountdown(); }
-    return;
-  }
-
-  let res=null;
-  if(now-poseRunAt>POSE_INTERVAL_MS){ poseRunAt=now;
-    try{ res=poseLandmarker.detectForVideo(video, now); }catch(_){}
-  }
-  if(res && res.landmarks && res.landmarks.length){
-    lastPose=res.landmarks[0]; lastPoseTime=now;
-  }
-  const lm = (now-lastPoseTime<500)? lastPose : null;
-
-  let msg='', good=false;
-  if(!lm){ msg='사람이 안 보여요. 카메라 앞으로 와주세요.'; }
-  else{
-    const nose=lm[0], la=lm[27], ra=lm[28], lh=lm[23], rh=lm[24];
-    const ankleY=Math.max(la.y,ra.y), midHipX=(lh.x+rh.x)/2;
-    const headOK = nose.y>0.02 && (nose.visibility===undefined||nose.visibility>0.4);
-    const feetOK = ankleY<0.98 && (la.visibility===undefined||la.visibility>0.3||ra.visibility>0.3);
-    const size = ankleY-nose.y;
-    if(!headOK){ msg='머리가 화면 밖이에요. 폰 각도를 위로 올리거나 뒤로 가세요.'; }
-    else if(!feetOK){ msg='발이 화면 밖이에요. 폰 각도를 아래로 내리거나 뒤로 가세요.'; }
-    else if(size<0.4){ msg='너무 멀어요. 조금 앞으로 와주세요.'; }
-    else if(size>0.97){ msg='너무 가까워요. 조금 뒤로 가주세요.'; }
-    // 화면이 거울이므로 사용자가 보는 방향에 맞춰 좌우 안내를 반전
-    else if(midHipX<0.3){ msg='화면 왼쪽으로 이동해 주세요.'; }
-    else if(midHipX>0.7){ msg='화면 오른쪽으로 이동해 주세요.'; }
-    else { msg='좋아요! 그대로 유지하세요'; good=true; }
-    drawPose(lm);
-  }
-  $('alignMsg').textContent=msg;
-  if(good){ if(!alignGoodSince) alignGoodSince=now; if(now-alignGoodSince>1200) startCountdown(); }
-  else alignGoodSince=0;
+  drawMirror();
+  if(!poseReady){ if(!alignSince)alignSince=now; $('mHint').textContent='준비되면 시작해요'; if(now-alignSince>1500) startCountdown(); return; }
+  const lm=detectPose(now);
+  if(!lm){ $('mHint').textContent='사람이 안 보여요. 카메라 앞으로 오세요'; alignSince=0; return; }
+  drawPose(lm);
+  const nose=lm[0],la=lm[27],ra=lm[28]; const ankleY=Math.max(la.y,ra.y); const size=ankleY-nose.y;
+  let ok=false,msg='';
+  if(nose.y<0.02){ msg='머리가 화면 위로 잘려요. 폰을 뒤로'; }
+  else if(ankleY>0.99){ msg='발이 화면 밖이에요. 폰을 뒤로'; }
+  else if(size<0.4){ msg='조금 앞으로 오세요'; }
+  else if(size>0.97){ msg='조금 뒤로 가세요'; }
+  else { ok=true; msg='좋아요! 그대로 유지'; }
+  $('mHint').textContent=msg;
+  if(ok){ if(!alignSince)alignSince=now; if(now-alignSince>1200) startCountdown(); } else alignSince=0;
 }
+function startCountdown(){ phase='countdown'; const cd=$('mCountdown'); cd.style.display='grid'; let n=3; cd.textContent=n;
+  const iv=setInterval(()=>{ n--; if(n<=0){ clearInterval(iv); cd.style.display='none'; startRun(); } else cd.textContent=n; },800); }
 
-// 전면 카메라 영상을 거울(좌우 반전)로 캔버스에 그린다
-function drawMirrored(){
-  ctx.save();
-  ctx.translate(canvas.width,0); ctx.scale(-1,1);
-  ctx.drawImage(video,0,0,canvas.width,canvas.height);
-  ctx.restore();
+// ---------- 실행(종목별) ----------
+function startRun(){
+  phase='run'; count=0; $('mNum').textContent='0'; $('mBig').style.display='block';
+  runStart=performance.now(); lastCountT=0; prevAbove=false; limbBuf=[]; lastMotionT=0; dribbleSide=null;
+  const hints={lifting:'발목 고정! 연속으로 올려요',dribble:'양발로 빠르게 좌우 터치!',shooting:'20초 동안 슈팅 동작 반복!'};
+  $('mHint').textContent=hints[mSkill.key]||'';
 }
-
-function drawPose(lm){
-  // 화면이 거울이므로 포즈 점도 x를 반전해서 영상과 맞춘다
-  ctx.save();
-  ctx.fillStyle='#3fb950';
-  for(const p of lm){ if(p.visibility===undefined||p.visibility>0.4){
-    ctx.beginPath(); ctx.arc((1-p.x)*canvas.width, p.y*canvas.height, 5, 0, 7); ctx.fill(); } }
-  ctx.restore();
-}
-
-// ---------------------------------------------------------------- 카운트다운 → 게임
-function startCountdown(){
-  phase='countdown';
-  $('alignMsg').textContent='';
-  const cd=$('countdown'); cd.style.display='flex';
-  let n=3; cd.textContent=n;
-  const iv=setInterval(()=>{ n--; if(n<=0){ clearInterval(iv); cd.style.display='none'; startGame(); } else cd.textContent=n; },800);
-}
-
-function startGame(){
-  phase='game';
-  count=0; updateCount();
-  const t=performance.now(); gameStartTime=t; lastHitTime=t; lastCountTime=0;
-  prevAboveThresh=false; limbBuffer=[];
-  $('gameUI').style.opacity='1';
-  if(recordingEnabled) startRecording();
-}
-
-function gameFrame(now){
-  if(!video.videoWidth) return;
-  if(canvas.width!==video.videoWidth) resizeCanvas();
-  drawMirrored();   // 전면 카메라: 거울 표시
-
-  // ---- 소리: 밴드 에너지 임계값 교차(상승 에지) ----
+function runFrame(now){
+  drawMirror();
   analyser.getByteFrequencyData(freqData);
-  let band=0; for(let i=learn.bandStart;i<=learn.bandEnd;i++) band+=freqData[i];
-  const above = band>=learn.threshold;
-  setSig('sigSound', above);
-  let soundHit=false;
-  if(above && !prevAboveThresh && (now-lastCountTime)>HIT_DEBOUNCE_MS){ soundHit=true; }
-  prevAboveThresh=above;
+  const cal=S.calib;
+  let band=0; if(cal){ for(let i=cal.bandStart;i<=cal.bandEnd;i++) band+=freqData[i]; }
+  const above= cal? band>=cal.threshold : false;
+  setSig('sigSound',above);
+  const soundHit= above && !prevAbove && (now-lastCountT)>140; prevAbove=above;
 
-  // ---- 자세: 필터용(있으면 추론, 없으면 통과) ----
-  let res=null;
-  if(poseReady && poseLandmarker && now-poseRunAt>POSE_INTERVAL_MS){ poseRunAt=now;
-    try{ res=poseLandmarker.detectForVideo(video, now); }catch(_){}
-  }
-  if(res && res.landmarks && res.landmarks.length){ lastPose=res.landmarks[0]; lastPoseTime=now;
-    const lm=lastPose;
-    const limbY=(lm[27].y+lm[28].y+lm[25].y+lm[26].y)/4; // 발/무릎 평균 높이
-    limbBuffer.push({t:now,y:limbY}); while(limbBuffer.length && now-limbBuffer[0].t>500) limbBuffer.shift();
-    drawPose(lm);
-  }
-  const poseFresh = (now-lastPoseTime)<500;
-  let limbMoving=true;
-  if(poseFresh && limbBuffer.length>2){
-    let mn=9,mx=-9; for(const b of limbBuffer){ if(b.y<mn)mn=b.y; if(b.y>mx)mx=b.y; }
-    limbMoving = (mx-mn)>0.012;   // 다리 위아래 움직임 감지
-  }
-  setSig('sigPose', poseFresh && limbMoving);
+  const lm=detectPose(now); if(lm) drawPose(lm);
+  const moving=limbMoving(now); setSig('sigMotion',moving);
 
-  // ---- 카운트 판정 ----
-  if(soundHit){
-    // 자세가 또렷하게 "완전 정지"일 때만 제외(바람/제자리 잡음 걸러냄).
-    // 포즈가 느리거나 없으면 실제 타격을 놓치지 않도록 그냥 카운트.
-    const reject = poseFresh && !limbMoving;
-    if(!reject){ count++; updateCount(); lastCountTime=now; lastHitTime=now; flash(); }
+  if(mSkill.key==='lifting'){
+    if(soundHit){ const reject=(now-lastPoseT<500)&&!moving; if(!reject) addCount(now); }
+    // 안전장치: 리프팅은 무제한, 완료 버튼으로 종료
   }
+  else if(mSkill.key==='dribble'){
+    // 발 좌우 교차 터치: 왼발/오른발 y위치 변화 + (소리 있으면 가점) 리듬 감지
+    dribbleDetect(now,lm,soundHit);
+  }
+  else if(mSkill.key==='shooting'){
+    // 20초 제한, 큰 다리 스윙(발목 y가 크게 상승) 1회 = 1슈팅
+    shootingDetect(now,lm);
+    const left=20000-(now-runStart);
+    if(left<=0){ finishRun(); return; }
+    $('mLab').textContent=Math.ceil(left/1000)+'초';
+  }
+}
+function addCount(now){ count++; $('mNum').textContent=count; lastCountT=now; flash(); }
 
-  // ---- 공 떨어짐 = 일정 시간 무타격 → 종료 ----
-  if(count>0 && (now-lastHitTime)>DROP_TIMEOUT_MS){ endGame(); }
+// 다리 평균 높이 이력 → 움직임 여부
+function limbMoving(now){
+  if(!poseReady) return false;
+  const lm=lastPose; if(!lm||now-lastPoseT>500) return false;
+  const y=(lm[27].y+lm[28].y+lm[25].y+lm[26].y)/4;
+  limbBuf.push({t:now,y}); while(limbBuf.length&&now-limbBuf[0].t>500) limbBuf.shift();
+  if(limbBuf.length<3) return false;
+  let mn=9,mx=-9; for(const b of limbBuf){ if(b.y<mn)mn=b.y; if(b.y>mx)mx=b.y; }
+  return (mx-mn)>0.010;
+}
+let dribLast=0;
+function dribbleDetect(now,lm,soundHit){
+  if(!poseReady||!lm||now-lastPoseT>500){ if(soundHit&&now-dribLast>200){ addCount(now); dribLast=now; } return; }
+  // 발끝(31,32) 좌우 x 간격 + 상하 진동으로 빠른 터치 추정
+  const lx=lm[31]?lm[31].x:lm[27].x, rx=lm[32]?lm[32].x:lm[28].x;
+  const ly=lm[31]?lm[31].y:lm[27].y, ry=lm[32]?lm[32].y:lm[28].y;
+  const cur = ly<ry?'L':'R';               // 더 올라간 발
+  const spread=Math.abs(lx-rx);
+  if(dribbleSide && cur!==dribbleSide && spread>0.03 && now-dribLast>160){
+    addCount(now); dribLast=now;            // 발이 교대로 올라오면 터치로 카운트
+  }
+  dribbleSide=cur;
+  if(soundHit && now-dribLast>160){ addCount(now); dribLast=now; } // 소리도 보조
+}
+let shootArmed=true, shootBaseY=null;
+function shootingDetect(now,lm){
+  if(!poseReady||!lm||now-lastPoseT>500) return;
+  const ankleY=Math.min(lm[27].y,lm[28].y);  // 더 높이 든 발(y 작을수록 위)
+  const hipY=(lm[23].y+lm[24].y)/2;
+  if(shootBaseY===null) shootBaseY=ankleY;
+  // 발이 골반 높이 근처까지 크게 스윙되면 슈팅 1회
+  if(shootArmed && ankleY < hipY+0.05){ addCount(now); shootArmed=false; }
+  if(!shootArmed && ankleY > hipY+0.22){ shootArmed=true; } // 발 내려오면 재장전
 }
 
-let flashUntil=0;
-function flash(){ flashUntil=performance.now()+120; }
-function updateCount(){ $('count').textContent=count; }
-function setSig(id,on){ $(id).classList.toggle('on', !!on); }
-
-$('plusBtn').addEventListener('click', ()=>{ if(phase==='game'){ count++; updateCount(); lastHitTime=performance.now(); } });
-$('minusBtn').addEventListener('click', ()=>{ if(phase==='game' && count>0){ count--; updateCount(); } });
-$('endBtn').addEventListener('click', ()=>{ if(phase==='game') endGame(); });
-
-// ---------------------------------------------------------------- 녹화
-function pickMime(){
-  const cands=['video/mp4;codecs=h264','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
-  for(const m of cands){ try{ if(MediaRecorder.isTypeSupported(m)) return m; }catch(_){} }
-  return '';
+let lastPose=null;
+function detectPose(now){
+  if(!poseReady||!poseLandmarker) return null;
+  if(now-poseRunAt>POSE_MS){ poseRunAt=now;
+    try{ const r=poseLandmarker.detectForVideo(video,now); if(r&&r.landmarks&&r.landmarks.length){ lastPose=r.landmarks[0]; lastPoseT=now; } }catch(_){}
+  }
+  return (now-lastPoseT<500)?lastPose:null;
 }
-function startRecording(){
-  try{
-    const cstream = canvas.captureStream(30);
-    const at = audioStream.getAudioTracks()[0];
-    if(at) cstream.addTrack(at);
-    recMime=pickMime(); recChunks=[];
-    recorder = recMime? new MediaRecorder(cstream,{mimeType:recMime}) : new MediaRecorder(cstream);
-    recorder.ondataavailable=e=>{ if(e.data&&e.data.size) recChunks.push(e.data); };
-    recorder.start(250);
-  }catch(e){ console.warn('녹화 시작 실패', e); recorder=null; }
+function drawPose(lm){ ctx.save(); ctx.fillStyle='#2f8f5b';
+  for(const p of lm){ if(p.visibility===undefined||p.visibility>0.4){ ctx.beginPath(); ctx.arc((1-p.x)*canvas.width,p.y*canvas.height,5,0,7); ctx.fill(); } }
+  ctx.restore(); }
+let flashT=0; function flash(){ flashT=performance.now()+120; }
+
+// ---------- 완료/채점 ----------
+$('mStop').addEventListener('click',()=>{ if(phase==='run') finishRun(); else { show('home'); renderHome(); } });
+$('mPlus').addEventListener('click',()=>{ if(phase==='run'){ count++; $('mNum').textContent=count; } });
+$('mMinus').addEventListener('click',()=>{ if(phase==='run'&&count>0){ count--; $('mNum').textContent=count; } });
+
+function finishRun(){
+  if(phase!=='run') return; phase='done';
+  const skill=mSkill, score=count;
+  const prevLevel=S.levels[skill.key];
+  const prevPB=S.pb[skill.key];
+
+  // PB 갱신
+  if(score>prevPB) S.pb[skill.key]=score;
+
+  // 절대실력 기반 바닥 레벨
+  const floorLv=SKILL_SCALE[skill.key](score);
+
+  // XP 획득: 미션 성공/PB 경신/기본 참여
+  let gainedXp=20;                                  // 참여 기본
+  let missionOK=false, lvUp=false;
+  if(score>prevPB) gainedXp+=40;                    // PB 경신 보너스
+  if(isMission && score>=mTarget){ missionOK=true; gainedXp+=60; }
+
+  S.xp[skill.key]+=gainedXp;
+  // 레벨업 처리(초반 폭발: floorLv까지는 즉시 끌어올림)
+  if(floorLv>S.levels[skill.key]){ S.levels[skill.key]=floorLv; lvUp=true; S.xp[skill.key]=0; }
+  while(S.xp[skill.key]>=xpForLevel(S.levels[skill.key])){
+    S.xp[skill.key]-=xpForLevel(S.levels[skill.key]); S.levels[skill.key]++; lvUp=true;
+  }
+
+  // 스트릭/날짜
+  const t=today();
+  if(S.lastPlayDate){ const gap=daysBetween(S.lastPlayDate,t);
+    if(gap===1) S.streak++; else if(gap>1) S.streak=1; /* gap0 같은날 유지 */ }
+  else S.streak=1;
+  S.lastPlayDate=t;
+  if(isMission){ S.todayMissionDone=t; S.todayMissionResult=missionOK?'ok':'fail';
+    if(missionOK){ S.pendingRx=null; }
+    else{ const p=pickDrill(skill.key,score,mTarget);
+      S.pendingRx={date:t,skillKey:skill.key,tier:p.tier,gap:mTarget-score}; }
+  }
+  S.history.push({date:t,skill:skill.key,score,level:S.levels[skill.key]});
+  if(S.history.length>200) S.history.shift();
+  save();
+
+  renderResult({skill,score,prevPB,prevLevel,newLevel:S.levels[skill.key],gainedXp,missionOK,lvUp});
 }
-function stopRecordingAndShow(){
-  return new Promise(resolve=>{
-    if(!recorder || recorder.state==='inactive'){ resolve(null); return; }
-    recorder.onstop=()=>{
-      const type = recorder.mimeType || recMime || 'video/mp4';
-      const blob = new Blob(recChunks,{type});
-      resolve(blob);
+
+
+function renderResult(r){  $('rSkillEyebrow').textContent=r.skill.name+' 결과';
+  $('rSub').textContent=isMission?(r.missionOK?'미션 성공!':'미션 목표 미달'):'오늘의 기록';  $('rScore').textContent=r.score+r.skill.unit;
+  let delta='';
+  if(r.score>r.prevPB){ delta=`<span class="up">🏅 최고 기록 경신! (이전 ${r.prevPB}${r.skill.unit})</span>`; }
+  else { delta=`최고 기록 ${S.pb[r.skill.key]}${r.skill.unit}`; }
+  $('rDelta').innerHTML=delta;
+  const lvupEl=$('rLvup');
+  if(r.lvUp){ lvupEl.classList.add('show'); lvupEl.textContent=`🎉 ${r.skill.name} Lv.${r.prevLevel} → Lv.${r.newLevel}`; }
+  else lvupEl.classList.remove('show');
+  $('rBreakdown').innerHTML=
+    `<div class="row"><span>획득 XP</span><b>+${r.gainedXp}</b></div>`+
+    (isMission?`<div class="row"><span>미션 목표</span><span>${mTarget}${r.skill.unit} ${r.missionOK?'✓':'✗'}</span></div>`:'')+
+    `<div class="row"><span>${r.skill.name} 레벨</span><span>Lv.${r.newLevel}</span></div>`+
+    `<div class="row"><span>종합 레벨</span><span>Lv.${overallLevel()} · ${rankName(overallLevel())}</span></div>`;
+
+  // 미션 실패 → 연습 처방 카드
+  const rxEl=$('rRx');
+  if(isMission && !r.missionOK){
+    const gap=mTarget-r.score;
+    const {tier,drill}=pickDrill(r.skill.key, r.score, mTarget);
+    const whyByTier={
+      low:'목표까지 거리가 있어요. 기술보다 기초 감각부터 다시 잡는 게 빠른 길이에요.',
+      mid:'절반은 왔어요. 폼을 다듬으면 개수는 따라옵니다.',
+      near:'거의 다 왔어요! 기술이 아니라 리듬과 집중력 싸움만 남았습니다.',
     };
-    try{ recorder.stop(); }catch(_){ resolve(null); }
-  });
-}
+    $('rxTitle').textContent=`${drill.title} (${drill.time})`;
+    $('rxWhy').textContent=whyByTier[tier];
+    $('rxSteps').innerHTML=drill.steps.map(s=>`<li>${s}</li>`).join('');
+    $('rxFoot').textContent= tier==='near'
+      ? `딱 ${gap}${r.skill.unit} 차이였어요. 이 연습이면 내일은 넘습니다. 🔥`
+      : `오늘 이 연습을 '자유 측정'으로 해보고, 내일 같은 미션에 재도전하세요. 목표까지 ${gap}${r.skill.unit}!`;
+    rxEl.classList.add('show');
+  } else rxEl.classList.remove('show');
 
-// ---------------------------------------------------------------- 종료/결과
-async function endGame(){
-  if(phase!=='game') return;
-  phase='end';
-  const blob = recordingEnabled? await stopRecordingAndShow() : null;
   show('result');
-  $('resultCount').textContent=count;
-  $('resultGrade').textContent=grade(count);
-  const area=$('saveArea'); area.innerHTML='';
-  if(blob){
-    const url=URL.createObjectURL(blob);
-    const ext = (blob.type.indexOf('mp4')>=0)?'mp4':'webm';
-    const fn = 'lifting_'+stamp()+'.'+ext;
-    const v=document.createElement('video'); v.src=url; v.controls=true; v.playsInline=true; area.appendChild(v);
-    const dl=document.createElement('a'); dl.href=url; dl.download=fn; dl.textContent='⬇ 영상 다운로드';
-    dl.className='ghost-btn'; dl.style.display='inline-block'; area.appendChild(dl);
-    // 공유(아이폰: 사진앱 저장 경로) - 지원 시
-    try{
-      const file=new File([blob],fn,{type:blob.type});
-      if(navigator.canShare && navigator.canShare({files:[file]})){
-        const sb=document.createElement('button'); sb.className='ghost-btn'; sb.textContent='📤 공유 / 사진에 저장';
-        sb.onclick=()=>navigator.share({files:[file],title:'리프팅 영상'}).catch(()=>{});
-        area.appendChild(sb);
-      }
-    }catch(_){}
-    const tip=document.createElement('p'); tip.className='note';
-    tip.textContent='아이폰: 영상을 길게 눌러 "비디오 저장" 하거나 공유 버튼으로 사진앱에 저장하세요. 포맷이 mp4가 아니면 사진앱 저장이 안 될 수 있어요(확인 필요).';
-    area.appendChild(tip);
-  }
 }
-function grade(c){
-  if(c>=100) return '🏆 마스터';
-  if(c>=60)  return '🔥 고급';
-  if(c>=30)  return '💪 중급';
-  if(c>=10)  return '⚽ 초급';
-  return '🌱 입문';
-}
-function stamp(){ const d=new Date(),p=x=>String(x).padStart(2,'0');
-  return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+$('rHome').addEventListener('click',()=>{ show('home'); renderHome(); });
 
-$('againBtn').addEventListener('click', async ()=>{
-  // 다시: 캘리브레이션은 유지하고 정렬부터
-  show('game'); $('gameUI').style.opacity='0.25';
-  await goToAlign();
-});
-
-// ---------------------------------------------------------------- 메인 루프
+// ---------- 루프 ----------
 function loop(now){
   requestAnimationFrame(loop);
   if(!now) now=performance.now();
+  if(!video.videoWidth){ return; }
+  if(canvas.width!==video.videoWidth) resize();
   try{
-    if(phase==='calNoise'||phase==='calClose'||phase==='calFar') calibFrame(now);
+    if(phase==='calib') calibFrame(now);
     else if(phase==='align') alignFrame(now);
-    else if(phase==='game') gameFrame(now);
-  }catch(e){ /* 프레임 단위 오류는 무시하고 계속 */ }
-
-  // 카운트 플래시 효과
-  if(phase==='game' && now<flashUntil){
-    ctx.save(); ctx.fillStyle='rgba(245,166,35,0.25)'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.restore();
-  }
+    else if(phase==='run') runFrame(now);
+  }catch(_){}
+  if(phase==='run' && now<flashT){ ctx.save(); ctx.fillStyle='rgba(224,102,42,.22)'; ctx.fillRect(0,0,canvas.width,canvas.height); ctx.restore(); }
 }
+
+// ---------- 버튼 ----------
+$('introStart').addEventListener('click',()=>{ localStorage.setItem('seen','1'); show('home'); renderHome(); });
+$('startMission').addEventListener('click',()=>{
+  if(S.todayMissionDone===today()){ // 이미 완료 → 자유 재도전 안내
+    toast('오늘 미션은 완료했어요. 자유 측정은 가능해요'); return;
+  }
+  const m=currentMission||todaysMission();
+  beginMeasure(m.skill,m.target,true);
+});
+$('freeTry').addEventListener('click',()=>{
+  // 자유 측정: 종목 회전 미션과 같은 종목으로(간단), 기록은 반영/미션은 아님
+  const m=currentMission||todaysMission();
+  beginMeasure(m.skill,0,false);
+});
+
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2200); }
+
+// ---------- 부팅 ----------
+if(localStorage.getItem('seen')){ show('home'); renderHome(); }
+else show('intro');
 </script>
 </body>
 </html>
